@@ -1,0 +1,47 @@
+[package]
+name = "qurany"
+version = "0.0.1"
+edition = "2021"
+rust-version = "1.87"
+description = "The Qur'an as a library and a command line: text, translations, search, tajweed, structure, statistics, memorising and khatm plans"
+license = "MIT AND CC-BY-3.0 AND CC-BY-4.0"
+authors = ["Bayram Kotan"]
+repository = "https://github.com/bayramkotan/qurany-core"
+readme = "README.md"
+keywords = ["quran", "islam", "arabic", "tajweed", "translation"]
+categories = ["command-line-utilities", "text-processing", "wasm"]
+include = ["/Cargo.toml", "/Cargo.lock", "/README.md", "/LICENSE", "/DATA_SOURCES.md", "/rust/**", "/data/**", "/tests/*.rs"]
+default-run = "qurany"
+
+[lib]
+name = "qurany"
+path = "rust/lib.rs"
+crate-type = ["cdylib", "rlib"]
+
+[[bin]]
+name = "qurany"
+path = "rust/main.rs"
+doc = false
+
+[[bin]]
+name = "qn"
+path = "rust/bin/qn.rs"
+doc = false
+
+[features]
+default = ["meals"]
+# the translations inside the binary; without it they are handed over with `add_meal`
+meals = []
+python = ["dep:pyo3", "meals"]
+
+[dependencies]
+serde_json = { version = "1", features = ["preserve_order"] }
+miniz_oxide = { version = "0.8", features = ["with-alloc"] }
+unicode-normalization = "0.1"
+pyo3 = { version = "0.30", features = ["abi3-py310", "extension-module"], optional = true }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true
