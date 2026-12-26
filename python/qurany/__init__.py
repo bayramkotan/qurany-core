@@ -6,27 +6,18 @@
     qurany.run("khatm.plan", days=30)
 
 Groups and commands have the names they have on the command line; `qurany.info.commands()` lists them.
+Bookmarks, notes, plans and settings are the ones of the command line too, see `qurany.config.path()`.
 """
-import json as _json
+from qurany import _host
+from qurany._host import QuranyError
 
-from qurany import _engine
-
-__version__ = "0.0.1"
+__version__ = "0.0.2"
 __all__ = ["run", "cli", "add_meal", "QuranyError"]
 
 
-class QuranyError(ValueError):
-    """`code` says what kind of mistake it is, the message says it in words."""
-
-    def __init__(self, error):
-        super().__init__(error["message"])
-        self.code = error["code"]
-
-
 def _ask(request):
-    answer = _json.loads(_engine.call(_json.dumps(request)))
-    if "error" in answer:
-        raise QuranyError(answer["error"])
+    answer = _host.ask(request)
+    _host.act(answer)
     return answer["ok"]
 
 

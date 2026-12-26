@@ -33,6 +33,8 @@ pub struct Surah {
     pub latin: String,
     pub meaning: String,
     pub turkish: String,
+    /// What the name means, in Turkish.
+    pub anlam: &'static str,
     pub order: usize,
     pub meccan: bool,
     /// Index of the first ayah, from 0.
@@ -47,6 +49,13 @@ pub struct Quran {
     pub units: HashMap<&'static str, Vec<usize>>,
     pub sajdas: Vec<usize>,
 }
+
+const MEANINGS: [&str; 114] = ["Açılış", "İnek", "İmrân ailesi", "Kadınlar", "Sofra", "Hayvanlar", "Yüksek yerler", "Ganimetler", "Tövbe", "Yûnus peygamber", "Hûd peygamber", "Yûsuf peygamber", "Gök gürültüsü", "İbrâhim peygamber", "Hicr bölgesi", "Bal arısı",
+    "Gece yürüyüşü", "Mağara", "Meryem", "Tâ Hâ", "Peygamberler", "Hac", "Müminler", "Işık", "Hakkı bâtıldan ayıran", "Şairler", "Karınca", "Kıssalar", "Örümcek", "Rumlar", "Lokmân", "Secde", "Birleşen topluluklar", "Sebe halkı", "Yaratan", "Yâ Sîn",
+    "Saf tutanlar", "Sâd", "Topluluklar", "Mümin", "Ayrıntılı açıklanmış", "Danışma", "Altın süsler", "Duman", "Diz çökenler", "Kum tepeleri", "Muhammed peygamber", "Fetih", "Odalar", "Kâf", "Savuran rüzgârlar", "Tûr dağı", "Yıldız", "Ay", "Rahmân", "Gerçekleşecek olay", "Demir",
+    "Tartışan kadın", "Toplanma", "Sınanan kadın", "Saf", "Cuma", "Münafıklar", "Karşılıklı aldanma", "Boşanma", "Haram kılma", "Hükümranlık", "Kalem", "Gerçekleşen", "Yükselme yolları", "Nûh peygamber", "Cinler", "Örtünüp bürünen", "Örtüsüne bürünen", "Diriliş", "İnsan", "Gönderilenler",
+    "Haber", "Söküp çıkaranlar", "Yüzünü ekşitti", "Dürülme", "Yarılma", "Ölçüde hile yapanlar", "Parçalanma", "Burçlar", "Gece gelen", "En yüce", "Kaplayan", "Tan vakti", "Şehir", "Güneş", "Gece", "Kuşluk vakti", "Ferahlama", "İncir", "Asılıp tutunan", "Kadir gecesi", "Apaçık delil",
+    "Sarsıntı", "Koşan atlar", "Çarpan felaket", "Çoklukla övünme", "Zaman", "Arkadan çekiştiren", "Fil", "Kureyş kabilesi", "Küçük yardımlar", "Bol nimet", "İnkârcılar", "Yardım", "Kurusun", "Samimiyet", "Sabah aydınlığı", "İnsanlar"];
 
 fn unpack(bytes: &[u8]) -> Value {
     let raw = miniz_oxide::inflate::decompress_to_vec(bytes).expect("packed data");
@@ -90,7 +99,7 @@ pub fn quran() -> &'static Quran {
             let t = |k: usize| s[k].as_str().unwrap().to_string();
             let ayahs = s[6].as_u64().unwrap() as usize;
             first += ayahs;
-            Surah { number: i + 1, arabic: t(0), latin: t(1), meaning: t(2), turkish: t(3), order: s[4].as_u64().unwrap() as usize, meccan: s[5] == "meccan", first: first - ayahs, ayahs }
+            Surah { number: i + 1, arabic: t(0), latin: t(1), meaning: t(2), turkish: t(3), anlam: MEANINGS[i], order: s[4].as_u64().unwrap() as usize, meccan: s[5] == "meccan", first: first - ayahs, ayahs }
         }).collect();
         let mut ayahs = Vec::with_capacity(AYAHS);
         for s in &surahs {
@@ -210,6 +219,20 @@ fn shelf() -> &'static Shelf {
 fn info(m: &Value) -> MealInfo {
     let s = |k: &str| m[k].as_str().unwrap_or("").to_string();
     MealInfo { id: s("id"), lang: s("lang"), name: s("name"), publisher: s("publisher"), source: s("source"), version: s("version"), url: s("url") }
+}
+
+/// Names a translation whose text the host keeps; asking for it brings `meal_not_loaded`.
+pub fn register(m: &Value) {
+    let i = info(m);
+    let known = shelf().read().unwrap().0.iter().any(|o| o.id == i.id);
+    if !known && !i.id.is_empty() {
+        shelf().write().unwrap().0.push(i);
+    }
+}
+pub fn forget(id: &str) {
+    let mut s = shelf().write().unwrap();
+    s.0.retain(|m| m.id != id);
+    s.1.remove(id);
 }
 
 pub fn meals() -> Vec<MealInfo> {

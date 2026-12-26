@@ -12,6 +12,10 @@ The MIT licence covers the code. The texts in `data/` keep their owners' terms, 
 
 **Translations.** From [QuranEnc.com](https://quranenc.com), which permits republishing on these conditions: the text is not changed, the publisher and QuranEnc.com are named, the version number is stated, the text is kept up to date, and no improper advertising is shown with it. Publisher and version of each one: `qn info sources`. Two are in the public domain: Pickthall (1930) and Kanzul Iman by Ahmed Raza Khan (1911).
 
+**Translations fetched on request.** `data/catalog.json` lists 101 more QuranEnc.com translations with publisher, version and SHA-256. `qn meal get` downloads them from risan/quran-json at a fixed commit and refuses a file that differs. The same conditions apply to them.
+
+**Names, meanings of the Turkish surah names, notes on the schools at the ayahs of prostration.** Compiled for qurany; the places are found in the Tanzil text.
+
 **Recitations.** Only links to <https://everyayah.com>; no sound file is included.
 
 The snapshots were fetched through [risan/quran-json](https://github.com/risan/quran-json). `tools/build_data.py` rebuilds `data/`.

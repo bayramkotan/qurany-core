@@ -8,6 +8,15 @@ import pytest
 import qurany
 
 
+@pytest.fixture(autouse=True)
+def home(tmp_path, monkeypatch):
+    monkeypatch.setenv("QURANY_HOME", str(tmp_path))  # never the reader's own records
+
+
+def qn(*args, input=None, lang="en_US.UTF-8"):
+    return subprocess.run([sys.executable, "-m", "qurany", *args], input=input, capture_output=True, encoding="utf-8", env={**os.environ, "LC_ALL": lang, "PYTHONUTF8": "1"})
+
+
 def test_commands():
     assert qurany.info.about()["version"] == qurany.__version__
     assert len(qurany.ayah.show("112", meal="tr")["ayahs"][0]["meals"]) == 3
@@ -39,10 +48,39 @@ def test_own_translation():
 
 
 def test_command_line():
-    def run(*args):
-        return subprocess.run([sys.executable, "-m", "qurany", *args], capture_output=True, encoding="utf-8", env={**os.environ, "LC_ALL": "tr_TR.UTF-8", "PYTHONUTF8": "1"})
-
-    assert "Bakara 2:255" in run("2:255").stdout
-    assert json.loads(run("ref", "id", "2:255", "--json").stdout) == {"ref": "2:255", "id": 262}
-    wrong = run("page", "700")
+    assert "Bakara 2:255" in qn("2:255", lang="tr_TR.UTF-8").stdout
+    assert json.loads(qn("ref", "id", "2:255", "--json").stdout) == {"ref": "2:255", "id": 262}
+    wrong = qn("page", "700")
     assert wrong.returncode == 1 and "604" in wrong.stderr
+
+
+def test_records_are_shared():
+    qurany.bookmark.add("2:255", label="throne")
+    assert "throne" in qn("bookmark", "list").stdout
+    assert "Al-Baqara 2:255" in qn("@bookmarks", "--meal", "none").stdout
+    assert qn("meal", "add", "y-mine", "-", "--language", "y", input="\n".join(f"line {i}" for i in range(1, 6237))).returncode == 0
+    assert qurany.ayah.show("114:6", meal="y-mine")["ayahs"][0]["meals"][0]["text"] == "line 6236"
+    assert "y-mine" in qn("meal", "own").stdout
+    qurany.meal.remove("y-mine")
+    assert "y-mine" not in qn("meal", "own").stdout
+
+
+def test_broken_records_are_left_alone(tmp_path):
+    (tmp_path / "state.json").write_text("{oops")
+    answer = qn("bookmark", "add", "1:1")
+    assert answer.returncode == 1 and "state.json" in answer.stderr
+    assert (tmp_path / "state.json").read_text() == "{oops"
+
+
+def test_conversations(tmp_path):
+    out = qn("quiz", "play", "--n", "2", input="1\n1\n").stdout
+    assert "2/2" in out and "of 2" in out
+    assert "Yaseen" in qn("shell", input="surah info 36\nq\n").stdout
+    qn("112", "--format", "csv", "--out", str(tmp_path / "x.csv"))
+    assert (tmp_path / "x.csv").read_text("utf-8").count("\n") == 5
+
+
+def test_mcp():
+    ask = [{"id": 1, "method": "initialize", "params": {}}, {"method": "notifications/initialized"}, {"id": 2, "method": "tools/list"}]
+    out = [json.loads(line) for line in qn("serve", "mcp", input="\n".join(json.dumps({"jsonrpc": "2.0", **a}) for a in ask)).stdout.splitlines()]
+    assert [a["id"] for a in out] == [1, 2] and any(t["name"] == "read" for t in out[1]["result"]["tools"])

@@ -1,11 +1,14 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync } from "node:fs";
 import { createServer } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
 import q, { addMeal, cli, QuranyError, run } from "./index.js";
 import { load } from "./browser.js";
 
+process.env.QURANY_HOME = mkdtempSync(join(tmpdir(), "qurany-")); // never the reader's own records
 const here = (p) => new URL(p, import.meta.url);
 const { version } = JSON.parse(readFileSync(here("../package.json")));
 
@@ -65,4 +68,25 @@ test("command line", () => {
   assert.match(execFileSync("node", [file, "2:255"], { encoding: "utf8", env }), /Bakara 2:255/);
   assert.equal(spawnSync("node", [file, "page", "700"]).status, 1);
   assert.equal(cli(["-V"]).text, `qurany ${version}`);
+});
+
+test("records are the same for the library and the command line", () => {
+  const qn = (args, input) => execFileSync("node", [here("./cli.js").pathname, ...args], { encoding: "utf8", input, env: { ...process.env, LC_ALL: "en_US.UTF-8" } });
+  q.bookmark.add("2:255", { label: "throne" });
+  assert.match(qn(["bookmark", "list"]), /2:255.*throne/);
+  assert.match(qn(["@bookmarks", "--meal", "none"]), /Al-Baqara 2:255/);
+  qn(["log", "add", "36"]);
+  assert.equal(q.log.streak().streak_days, 1);
+  const meal = Array.from({ length: 6236 }, (_, i) => `line ${i + 1}`).join("\n");
+  qn(["meal", "add", "y-mine", "-", "--language", "y"], meal);
+  assert.equal(q.ayah.show("114:6", { meal: "y-mine" }).ayahs[0].meals[0].text, "line 6236");
+  assert.match(qn(["quiz", "play", "--n", "2"], "1\n1\n"), /2\/2.*[✓✗]/s);
+  assert.match(qn(["shell"], "surah info 36\nnonsense!\nq\n"), /Yaseen/);
+});
+
+test("MCP", () => {
+  const input = [{ id: 1, method: "initialize", params: {} }, { method: "notifications/initialized" }, { id: 2, method: "tools/call", params: { name: "find", arguments: { quote: "ان مع العسر يسرا" } } }];
+  const out = execFileSync("node", [here("./cli.js").pathname, "serve", "mcp"], { encoding: "utf8", input: input.map((m) => JSON.stringify({ jsonrpc: "2.0", ...m }) + "\n").join("") }).trim().split("\n").map(JSON.parse);
+  assert.deepEqual(out.map((m) => m.id), [1, 2]);
+  assert.match(out[1].result.content[0].text, /94:/);
 });

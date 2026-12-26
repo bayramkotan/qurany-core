@@ -1,6 +1,6 @@
 [package]
 name = "qurany"
-version = "0.0.1"
+version = "0.0.2"
 edition = "2021"
 rust-version = "1.87"
 description = "The Qur'an as a library and a command line: text, translations, search, tajweed, structure, statistics, memorising and khatm plans"
@@ -37,6 +37,7 @@ python = ["dep:pyo3", "meals"]
 [dependencies]
 serde_json = { version = "1", features = ["preserve_order"] }
 miniz_oxide = { version = "0.8", features = ["with-alloc"] }
+regex-lite = "0.1"
 unicode-normalization = "0.1"
 pyo3 = { version = "0.30", features = ["abi3-py310", "extension-module"], optional = true }
 

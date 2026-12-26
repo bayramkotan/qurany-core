@@ -20,7 +20,7 @@ pub const RULES: [(&str, &str, &str, &str, &str, u8); 18] = [
     ("ikhfa", "Hiding", "İhfâ", "Nun sakin or tanwin is hidden before one of 15 letters.", "Sâkin nun ya da tenvin, 15 harften biri gelince gizlenerek okunur.", 114),
     ("ikhfa_shafawi", "Hiding at the lips", "Dudak ihfâsı", "Mim sakin before ba.", "Sâkin mimden sonra be gelir.", 150),
     ("iqlab", "Turning into mim", "İklâb", "Nun sakin or tanwin before ba is read as mim.", "Sâkin nun ya da tenvin, be gelince mim gibi okunur.", 80),
-    ("idghaam_ghunnah", "Merging with nasal sound", "İdgâm meal gunne", "Nun sakin or tanwin merges into ya, nun, mim or waw, with ghunnah.", "Sâkin nun ya da tenvin; ye, nun, mim, vav harflerine gunneyle katılır.", 71),
+    ("idghaam_ghunnah", "Merging with nasal sound", "İdgâm mea'l-gunne", "Nun sakin or tanwin merges into ya, nun, mim or waw, with ghunnah.", "Sâkin nun ya da tenvin; ye, nun, mim, vav harflerine gunneyle katılır.", 71),
     ("idghaam_shafawi", "Merging of two mims", "İdgâm misleyn (mim)", "Mim sakin merges into the mim after it, with ghunnah.", "Sâkin mim, sonraki mime gunneyle katılır.", 35),
     ("idghaam_no_ghunnah", "Merging without nasal sound", "İdgâm bilâ gunne", "Nun sakin or tanwin merges into lam or ra, without ghunnah.", "Sâkin nun ya da tenvin, lam ve ra harflerine gunnesiz katılır.", 245),
     ("idghaam_mutajanisayn", "Merging of letters from one place", "İdgâm mütecâniseyn", "Two letters formed at the same place merge.", "Çıkış yeri aynı olan iki harf birbirine katılır.", 246),
@@ -31,7 +31,7 @@ pub const RULES: [(&str, &str, &str, &str, &str, u8); 18] = [
     ("silent", "Silent letter", "Okunmayan harf", "Written but not read.", "Yazılır, okunmaz.", 242),
 ];
 
-fn rule(q: &Q) -> Result<usize> {
+pub(super) fn rule(q: &Q) -> Result<usize> {
     let s = q.need("rule")?;
     let key = text::fold(&s).replace([' ', '_'], "");
     let ids = |r: &(&str, &str, &str, &str, &str, u8)| [r.0, r.1, r.2].map(|n| text::fold(&n.replace('_', " ")).replace(' ', ""));
@@ -41,7 +41,7 @@ fn rule(q: &Q) -> Result<usize> {
     let near = closest(&s, RULES.iter().map(|r| r.0)).unwrap_or("ikhfa");
     q.err("rule", format!("No tajweed rule \"{s}\". Did you mean {near}? All: qn tajweed rules"), format!("\"{s}\" diye bir tecvid kuralı yok. {near} mi demek istedin? Hepsi: qn tajweed rules"))
 }
-fn title(q: &Q, r: usize) -> &'static str {
+pub(super) fn title(q: &Q, r: usize) -> &'static str {
     if q.tr { RULES[r].2 } else { RULES[r].1 }
 }
 
@@ -132,7 +132,7 @@ pub fn stats_compare(q: &Q) -> Result {
     let rows: Vec<Value> = q.spans()?.into_iter().map(|(a, b)| merge(json!({ "ref": refs::write(a, b), "surah": q.surah_name(quran().ayahs[a].surah) }), measure(&(a..=b).collect::<Vec<_>>()))).collect();
     Ok(json!({ "rows": rows }))
 }
-fn stats_unit(q: &Q, unit: &str) -> Result {
+pub(super) fn stats_unit(q: &Q, unit: &str) -> Result {
     let rows: Vec<Value> = (1..=quran().units[unit].len()).map(|n| {
         let (a, b) = quran().span(unit, n);
         let mut r = json!({ unit: n });
@@ -194,7 +194,7 @@ pub fn parse_date(q: &Q, s: &str) -> Result<i64> {
     }
     q.err("date", format!("\"{s}\" is not a date. Write 2027-02-08."), format!("\"{s}\" bir tarih değil. 2027-02-08 gibi yaz."))
 }
-fn start(q: &Q) -> Result<i64> {
+pub(super) fn start(q: &Q) -> Result<i64> {
     match q.get("start") {
         Some(s) => parse_date(q, &s),
         None => Ok((q.now() / 86400) as i64),
@@ -203,10 +203,10 @@ fn start(q: &Q) -> Result<i64> {
 
 // ---- khatm
 
-const PAGES: usize = 604;
+pub(super) const PAGES: usize = 604;
 
 /// The page to go on from: `--from 2:255`, or the beginning.
-fn from_page(q: &Q) -> Result<usize> {
+pub(super) fn from_page(q: &Q) -> Result<usize> {
     Ok(match q.get("from") {
         Some(r) => quran().part("page", q.parse(&r)?[0].0),
         None => 1,
@@ -266,7 +266,7 @@ pub fn khatm_group(q: &Q) -> Result {
 
 // ---- memorising
 
-fn blank(w: &str) -> String {
+pub(super) fn blank(w: &str) -> String {
     "_".repeat(text::strip(w).chars().count().clamp(2, 6))
 }
 pub fn hifz_blanks(q: &Q) -> Result {
@@ -336,7 +336,7 @@ pub fn hifz_plan(q: &Q) -> Result {
 
 // ---- quizzes: `answer` is the number of the right option
 
-fn four(q: &Q, rng: &mut crate::engine::Rng, right: String, mut other: impl FnMut(&mut crate::engine::Rng) -> String, mut v: Value) -> Result {
+pub(super) fn four(q: &Q, rng: &mut crate::engine::Rng, right: String, mut other: impl FnMut(&mut crate::engine::Rng) -> String, mut v: Value) -> Result {
     let mut options = vec![right.clone()];
     for _ in 0..400 {
         let o = other(rng);

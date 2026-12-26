@@ -1,4 +1,4 @@
-use qurany::{call, cli, data, quran, run};
+use qurany::{call, cli, cli_with, data, quran, reply, run, Host};
 use serde_json::{json, Value};
 
 fn ok(name: &str, with: Value) -> Value {
@@ -7,22 +7,30 @@ fn ok(name: &str, with: Value) -> Value {
 fn refs(v: &Value) -> Vec<String> {
     v["ayahs"].as_array().unwrap().iter().map(|a| a["ref"].as_str().unwrap().to_string()).collect()
 }
-fn qn(line: &str, lang: &str) -> qurany::Output {
-    // splits like a shell: '...' and "..." keep words together
-    let (mut args, mut now, mut quote) = (vec![], String::new(), None);
+/// Splits like a shell: '...' and "..." keep words together.
+fn words(line: &str) -> Vec<String> {
+    let (mut args, mut now, mut quote, mut open) = (vec![], String::new(), None, false);
     for c in line.chars().chain([' ']) {
         match (quote, c) {
-            (None, '\'' | '"') => quote = Some(c),
+            (None, '\'' | '"') if !open || c == '"' => (quote, open) = (Some(c), true),
             (Some(q), c) if q == c => quote = None,
             (None, ' ') => {
-                if !now.is_empty() {
+                if open {
                     args.push(std::mem::take(&mut now));
                 }
+                open = false;
             }
-            (_, c) => now.push(c),
+            (_, '\\') => {}
+            (_, c) => {
+                open = true;
+                now.push(c);
+            }
         }
     }
-    cli(&args, lang, false)
+    args
+}
+fn qn(line: &str, lang: &str) -> qurany::Output {
+    cli(&words(line), lang, false)
 }
 
 #[test]
@@ -158,23 +166,50 @@ fn own_translation() {
     assert_eq!(serde_json::from_str::<Value>(&call("{")).unwrap()["error"]["code"], "json");
 }
 
+/// A reader who has used every group already.
+fn reader() -> Host {
+    let mut h = Host { os: "linux".into(), home: "/home/reader".into(), state: Some(json!({ "v": 1 })), ..Host::default() };
+    for l in ["bookmark add 2:255 --label dua", "note add 94:5 'zorlukla beraber kolaylık'", "collection add dua 2:201, 3:8, 3:9", "log add 1", "log add 2:1-30", "hifz add 67 --ayahs 5", "khatm start --days 30", "alias add sabah 'read next --n 10'"] {
+        let o = cli_with(&words(l), "tr", false, &mut h);
+        assert_eq!(o.code, 0, "{l}: {}", o.text);
+    }
+    let text: Vec<String> = (0..6236).map(|i| format!("satır {i}")).collect();
+    qurany::add_meal(&json!({ "id": "my-own", "lang": "x", "name": "Mine", "text": text })).unwrap();
+    h.state.as_mut().unwrap()["meals"] = json!([{ "id": "my-own", "lang": "x", "name": "Mine" }]);
+    h
+}
+
 #[test]
 fn every_command_answers_in_both_languages() {
     let list = ok("info.commands", json!({}));
     let commands = list["commands"].as_array().unwrap();
-    assert!(commands.len() > 150);
+    assert!(commands.len() > 450);
+    let lines = (0..6236).map(|i| format!("line {i}")).collect::<Vec<_>>().join("\n");
+    let start = reader();
+    let mut wrong = vec![];
     for c in commands {
         let name = c["command"].as_str().unwrap();
         for lang in ["tr", "en"] {
             let help = qn(&format!("{name} --help"), lang).text;
             let example = help.lines().find_map(|l| l.strip_prefix("  qn ")).unwrap_or_else(|| panic!("{name} has no example")).to_string();
-            let v = qn(&example, lang);
-            assert_eq!(v.code, 0, "qn {example}: {}", v.text);
-            assert!(!v.text.trim().is_empty() && !["Sonuç yok", "Nothing found"].iter().any(|n| v.text.contains(n)), "qn {example}: {}", v.text);
-            let json = qn(&format!("{example} --json"), lang).text;
-            assert!(serde_json::from_str::<Value>(&json).unwrap().is_object());
+            let ask = |line: &str| {
+                let mut h = Host { stdin: Some(lines.clone()), ..start.clone() };
+                let o = cli_with(&words(line), lang, false, &mut h);
+                (o, h)
+            };
+            let (v, h) = ask(&example);
+            if v.code != 0 || (v.text.trim().is_empty() && h.serve.is_none()) || ["Sonuç yok", "Nothing found"].iter().any(|n| v.text.contains(n)) {
+                wrong.push(format!("qn {example}: {} {}", v.code, v.text));
+            }
+            for f in ["json", "yaml", "csv", "md", "html", "refs", "jsonl", "plain", "count"].into_iter().filter(|_| lang == "tr") {
+                let (v, _) = ask(&format!("{example} --format {f}"));
+                if v.code != 0 || (f == "json" && !serde_json::from_str::<Value>(&v.text).is_ok_and(|v| v.is_object())) {
+                    wrong.push(format!("qn {example} --format {f}: {}", v.text.chars().take(200).collect::<String>()));
+                }
+            }
         }
     }
+    assert!(wrong.is_empty(), "{} wrong:\n{}", wrong.len(), wrong.join("\n"));
 }
 
 #[test]
@@ -187,4 +222,101 @@ fn command_line_manners() {
         let v = qn(bad, "en");
         assert!(v.code != 0 && v.text.contains(hint), "qn {bad}: {}", v.text);
     }
+}
+
+#[test]
+fn records_are_kept_by_the_host_only() {
+    let v = qn("bookmark add 2:255", "en");
+    assert!(v.code != 0 && v.text.contains("no place to keep"));
+    let mut h = reader();
+    let mut say = |l: &str| {
+        let mut one = Host { state: h.state.clone(), changed: false, ..Host::default() };
+        let o = cli_with(&words(l), "en", false, &mut one);
+        h.state = one.state.clone();
+        (o, one)
+    };
+    assert!(say("bookmark list").0.text.contains("2:255"));
+    assert!(!say("bookmark list").1.changed);
+    assert!(say("@dua --meal none").0.text.contains("3:9"));
+    assert!(say("sabah --meal none").0.text.contains(":"));
+    let (o, h1) = say("hifz grade 1 --grade good");
+    assert!(o.code == 0 && h1.changed, "{}", o.text);
+    // nothing is thrown away without a word
+    for l in ["config reset", "khatm cancel"] {
+        assert!(say(l).0.code != 0 || !say(l).1.changed, "{l}");
+    }
+    assert!(say("bookmark list").0.text.contains("2:255"));
+}
+
+#[test]
+fn conversations() {
+    let mut h = Host { state: Some(json!({ "v": 1 })), ..Host::default() };
+    assert_eq!(cli_with(&words("quiz play --n 2 --seed 3"), "en", false, &mut h).code, 0);
+    let mut last = String::new();
+    let mut turns = 0;
+    while let Some(a) = h.ask.take() {
+        let right = a["session"]["data"]["answer"].to_string();
+        last = reply(&a["session"], Some(&right), "en", false, &mut h).text;
+        turns += 1;
+    }
+    assert!(turns == 2 && last.contains("2 of 2") && last.contains('✓'), "{last}");
+
+    cli_with(&words("read open page 3 --meal none"), "tr", false, &mut h);
+    let a = h.ask.take().unwrap();
+    assert!(a["prompt"].as_str().unwrap().starts_with("Sayfa 3/604"));
+    reply(&a["session"], Some("o"), "tr", false, &mut h);
+    assert_eq!(h.state.as_ref().unwrap()["place"]["ref"], "2:17");
+    let a = h.ask.take().unwrap();
+    assert!(reply(&a["session"], None, "tr", false, &mut h).text.contains("Hoşça kal"));
+
+    // a quiz inside the shell comes back to the shell, and a slip does not end it
+    cli_with(&words("shell"), "en", false, &mut h);
+    for (line, prompt) in [("quiz play --n 1", "1/1"), ("1", "qn> "), ("nonsense!", "qn> "), ("", "qn> ")] {
+        let a = h.ask.take().unwrap();
+        reply(&a["session"], Some(line), "en", false, &mut h);
+        assert!(h.ask.as_ref().unwrap()["prompt"].as_str().unwrap().starts_with(prompt), "{line}");
+    }
+    let a = h.ask.take().unwrap();
+    reply(&a["session"], Some("q"), "en", false, &mut h);
+    assert!(h.ask.is_none());
+}
+
+#[test]
+fn lists_can_be_chosen_sorted_and_cut() {
+    let v = ok("surah.list", json!({ "where": "ayahs>200", "sort": "ayahs", "desc": true, "fields": "surah,ayahs" }));
+    assert_eq!(v["surahs"], json!([{ "surah": 2, "ayahs": 286 }, { "surah": 26, "ayahs": 227 }, { "surah": 7, "ayahs": 206 }]));
+    assert_eq!(ok("surah.list", json!({ "limit": 5 }))["surahs"].as_array().unwrap().len(), 5);
+    assert_eq!(run("surah.list", &json!({ "where": "nothere=1" })).unwrap_err().code, "field");
+    assert_eq!(qn("112 --meal none --template {ref}", "en").text, "112:1\n112:2\n112:3\n112:4");
+    let mut h = Host::default();
+    cli_with(&words("112 --format csv --out x.csv"), "en", false, &mut h);
+    assert!(h.write[0].0 == "x.csv" && h.write[0].1.starts_with("ref,"));
+}
+
+#[test]
+fn names_dates_and_quotations() {
+    for (name, times) in [("musa", 136), ("isa", 25), ("ibrahim", 69), ("yusuf", 27), ("adem", 25), ("nuh", 43)] {
+        assert_eq!(ok("name.info", json!({ "name": name, "lang": "tr" }))["times"], times, "{name}");
+    }
+    // vowels count when they are written
+    assert_eq!(ok("word.info", json!({ "word": "الجِنّة" }))["last"], "114:6:2");
+    let v = ok("text.scan", json!({ "text": "Onlara وان مع العسر يسرى denir, قال إن الله مع الصابرين" }));
+    assert_eq!((&v["exact"], &v["rows"][0]["ref"], &v["rows"][1]["ref"], &v["rows"][1]["likeness"]), (&json!(1), &json!("94:6"), &json!("2:153"), &json!(80)));
+    assert!(ok("khatm.ramadan", json!({ "now": 1798243200u64 }))["rows"][0]["date"] == "2027-02-08");
+}
+
+#[test]
+fn servers() {
+    let get = |t: &str| qurany::http(t);
+    assert!(get("/2:255?meal=none")["body"].as_str().unwrap().contains("2:255"));
+    assert_eq!(get("/nope")["status"], 404);
+    assert_eq!(get("/page/700")["status"], 400);
+    // the reader's records are not for the browser
+    assert!(get("/bookmark/list")["status"] != 200 && get("/config/export")["status"] != 200);
+    let ask = |v: Value| qurany::mcp(&v.to_string())["line"].as_str().map(|l| serde_json::from_str::<Value>(l).unwrap());
+    assert!(ask(json!({ "jsonrpc": "2.0", "method": "notifications/initialized" })).is_none());
+    let v = ask(json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": "read", "arguments": { "ref": "112", "meal": "tr-ozek" } } })).unwrap();
+    assert!(v["result"]["isError"] == false && v["result"]["content"][0]["text"].as_str().unwrap().contains("112:4"));
+    let v = ask(json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": { "name": "run", "arguments": { "command": "bookmark.list" } } })).unwrap();
+    assert_eq!(v["result"]["isError"], true);
 }

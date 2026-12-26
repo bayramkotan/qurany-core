@@ -1,9 +1,10 @@
 //! `qn <group> <command> ...`, the same in cargo, pip and npm.
-use crate::engine::{closest, Command, Error, Result};
-use crate::registry::{Group, Opt, COMMANDS, GROUPS, OPTIONS};
+use crate::engine::{closest, Command, Error, Host, Result};
+use crate::registry::{common, turkish, Group, Opt, COMMANDS, GROUPS, OPTIONS};
 use crate::render::{pad, Look};
-use crate::{execute, refs, text};
+use crate::{execute, out, refs, text};
 use serde_json::{json, Map, Value};
+use std::cell::RefCell;
 
 pub struct Output {
     pub code: i32,
@@ -14,11 +15,40 @@ pub struct Output {
 
 pub fn group(s: &str) -> Option<&'static Group> {
     let s = text::fold(s);
-    GROUPS.iter().find(|g| g.name == s || g.also == s)
+    GROUPS.iter().find(|g| g.name == s || text::fold(g.also) == s)
 }
 pub fn find(group: &str, name: &str) -> Option<&'static Command> {
     let name = if name == "prev" { "previous" } else { name };
-    COMMANDS.iter().find(|c| c.group == group && c.name == name)
+    let mine = || COMMANDS.iter().filter(|c| c.group == group);
+    mine().find(|c| c.name == name).or_else(|| {
+        let f = text::fold(name).replace(' ', "");
+        mine().find(|c| c.name == f || turkish(c.name).is_some_and(|t| text::fold(t) == f))
+    })
+}
+/// Splits a line as a shell does: '...' and "..." keep words together.
+pub fn words(line: &str) -> Vec<String> {
+    let (mut out, mut now, mut quote, mut open) = (vec![], String::new(), None, false);
+    for c in line.chars() {
+        match (quote, c) {
+            (None, '\'' | '"') if !open || c == '"' => (quote, open) = (Some(c), true),
+            (Some(q), c) if q == c => quote = None,
+            (None, c) if c.is_whitespace() => {
+                if open || !now.is_empty() {
+                    out.push(std::mem::take(&mut now));
+                }
+                open = false;
+            }
+            (_, c) => {
+                // an apostrophe inside a word belongs to it: Kur'an
+                open = true;
+                now.push(c);
+            }
+        }
+    }
+    if open || !now.is_empty() {
+        out.push(now);
+    }
+    out
 }
 
 struct Args {
@@ -64,7 +94,6 @@ fn split(args: &[String], tr: bool) -> Result<Args> {
 fn route(mut w: Vec<String>, tr: bool) -> Result<(&'static Command, Map<String, Value>)> {
     let fail = |en: String, t: String| Err(Error { code: "command", message: if tr { t } else { en }, meal: None });
     let quick: &[&str] = match text::fold(&w[0]).as_str() {
-        "read" | "oku" => &["ayah", "show"],
         "random" | "rastgele" => &["ayah", "random"],
         "today" | "bugun" => &["ayah", "daily"],
         "find" | "bul" => &["text", "find"],
@@ -76,8 +105,11 @@ fn route(mut w: Vec<String>, tr: bool) -> Result<(&'static Command, Map<String, 
         w.splice(0..1, quick.iter().map(|s| s.to_string()));
     }
     let Some(g) = group(&w[0]) else {
-        // qn 2:255, qn yasin 1-12
+        // qn 2:255, qn yasin 1-12, qn @dua
         let whole = w.join(" ");
+        if whole.starts_with('@') {
+            return Ok((find("ayah", "show").unwrap(), json!({ "ref": whole }).as_object().unwrap().clone()));
+        }
         return match refs::parse(&whole) {
             Ok(_) => Ok((find("ayah", "show").unwrap(), json!({ "ref": whole }).as_object().unwrap().clone())),
             Err(e) if e.range.is_some() || whole.starts_with(|c: char| c.is_ascii_digit()) => Ok((find("ayah", "show").unwrap(), json!({ "ref": whole }).as_object().unwrap().clone())),
@@ -103,14 +135,14 @@ fn route(mut w: Vec<String>, tr: bool) -> Result<(&'static Command, Map<String, 
     }
     // qn surah yasin, qn juz 30
     if cmd.args.is_empty() && cmd.name == g.default && !rest.is_empty() {
-        cmd = find(g.name, "show").unwrap_or(cmd);
+        cmd = ["show", "info", "add", "get"].iter().find_map(|n| COMMANDS.iter().find(|c| c.group == g.name && c.name == *n)).filter(|_| g.name != "alias").unwrap_or(cmd);
         if g.name == "sajda" || cmd.args.is_empty() || (cmd.args == "n" && rest[0].parse::<usize>().is_err()) {
             let near = closest(&rest[0], COMMANDS.iter().filter(|c| c.group == g.name).map(|c| c.name)).map(|n| format!(" {n}?")).unwrap_or_default();
             return fail(format!("{} has no command \"{}\".{near} See: qn {} --help", g.name, rest[0], g.name), format!("{} grubunda \"{}\" diye bir komut yok.{near} Hepsi: qn {} --help", g.name, rest[0], g.name));
         }
     }
     // qn surah lsit
-    if cmd.args.starts_with("ref") && !rest.is_empty() && !cmd.args.contains("quote") {
+    if matches!(cmd.args, "ref..." | "ref?...") && !rest.is_empty() && !rest.iter().any(|w| w.contains(['@', '/'])) {
         if let Err(e) = refs::parse(&rest.join(" ")) {
             let near = closest(&rest[0], COMMANDS.iter().filter(|c| c.group == g.name).map(|c| c.name));
             if let (Some(n), None, None) = (near, e.near, e.range) {
@@ -138,7 +170,7 @@ fn route(mut w: Vec<String>, tr: bool) -> Result<(&'static Command, Map<String, 
     Ok((cmd, out))
 }
 
-fn usage(c: &Command) -> String {
+pub fn usage(c: &Command) -> String {
     let args: Vec<String> = c.args.split(' ').filter(|a| !a.is_empty()).map(|a| {
         let k = a.trim_end_matches("...").trim_end_matches('?');
         if a.contains('?') { format!("[{k}]") } else { format!("<{k}>") }
@@ -159,34 +191,63 @@ fn options(look: &Look, names: &str) -> String {
 
 fn help(words: &[String], look: &Look) -> String {
     let t = |en: &'static str, tr: &'static str| if look.tr { tr } else { en };
-    let common = "json lang color help";
+    let every = || OPTIONS.iter().filter(|o| common(o.name)).map(|o| o.name).collect::<Vec<_>>().join(" ");
     if let Some(g) = words.first().and_then(|w| group(w)) {
         if let Some(c) = words.get(1).and_then(|n| find(g.name, n)) {
-            let example = if c.example.contains(' ') || c.example == "today" { c.example.to_string() } else { format!("{} {}", c.group, c.name) };
-            let mut s = format!("{}\n\n{}\n\n{}\n  qn {}", look.head(&usage(c)), if look.tr { c.tr } else { c.en }, t("Example", "Örnek"), example);
-            s += &format!("\n\n{}\n{}", t("Options", "Seçenekler"), options(look, &format!("{} {common}", c.options)));
+            let mut s = format!("{}\n\n{}\n\n{}\n  qn {}", look.head(&usage(c)), if look.tr { c.tr } else { c.en }, t("Example", "Örnek"), crate::ops::tools::example(c));
+            if let Some(n) = turkish(c.name).filter(|_| look.tr) {
+                s += &format!("\n\nTürkçe adı\n  qn {} {n}", g.also);
+            }
+            if !c.options.is_empty() {
+                s += &format!("\n\n{}\n{}", t("Options", "Seçenekler"), options(look, c.options));
+            }
+            s += &format!("\n\n{}\n{}", t("For every command", "Her komutta"), options(look, &every()));
             return s;
         }
         let list = COMMANDS.iter().filter(|c| c.group == g.name);
-        let v = list.map(|c| (usage(c)[3..].to_string(), if look.tr { c.tr } else { c.en })).collect();
+        let v = list.map(|c| {
+            let u = usage(c)[3..].to_string();
+            (match turkish(c.name).filter(|_| look.tr) {
+                Some(n) => u.replacen(&format!(" {}", c.name), &format!(" {}|{n}", c.name), 1),
+                None => u,
+            }, if look.tr { c.tr } else { c.en })
+        }).collect();
         return format!("{}\n\n{}\n\n{}: qn {} {}\n{}: qn {} <{}> --help", look.head(if look.tr { g.tr } else { g.en }), rows(look, v), t("Without a command", "Komut yazılmazsa"), g.name, g.default, t("Details", "Ayrıntı"), g.name, t("command", "komut"));
     }
-    let v = GROUPS.iter().map(|g| (if look.tr && g.also != g.name { format!("{} ({})", g.name, g.also) } else { g.name.to_string() }, if look.tr { g.tr } else { g.en })).collect();
+    let part = |names: &[&str]| rows(look, GROUPS.iter().filter(|g| names.contains(&g.name)).map(|g| (if look.tr && g.also != g.name { format!("{} ({})", g.name, g.also) } else { g.name.to_string() }, if look.tr { g.tr } else { g.en })).collect());
     let tries = vec![
         ("qn 2:255".to_string(), t("read an ayah", "ayet oku")),
-        ("qn yasin 1-12".to_string(), t("read by name", "adıyla oku")),
-        (t("qn search patience", "qn search 'sabır namaz'").to_string(), t("search a translation", "mealde ara")),
+        ("qn read open".to_string(), t("turn the pages", "sayfaları çevir")),
+        (t("qn search patience", "qn ara 'sabır namaz'").to_string(), t("search a translation", "mealde ara")),
         ("qn search الصبر".to_string(), t("search the Arabic", "Arapçada ara")),
-        ("qn tajweed 112".to_string(), t("see the rules in colour", "tecvidi renkli gör")),
-        ("qn khatm plan --days 30".to_string(), t("plan a khatm", "hatim planla")),
+        (t("qn name moses", "qn isim musa").to_string(), t("where a name occurs", "bir ad nerelerde geçer")),
+        ("qn quiz play".to_string(), t("test yourself", "kendini sına")),
+        (t("qn info find memorise", "qn info find ezber").to_string(), t("find a command by what it does", "ne yaptığına göre komut bul")),
     ];
-    format!("{} {}  {} {}\n\n{}\n\n{}\n{}\n\n{}\n{}\n\n{}", look.head("qurany"), env!("CARGO_PKG_VERSION"), COMMANDS.len(), t("commands. Usage: qn <group> <command>", "komut. Kullanım: qn <grup> <komut>"),
-        rows(look, tries), t("Groups", "Gruplar"), rows(look, v), t("Options for every command", "Her komutun seçenekleri"), options(look, common), t("More: qn <group> --help, qn commands", "Devamı: qn <grup> --help, qn komutlar"))
+    let sections = [
+        (t("Reading", "Okuma"), &["read", "ayah", "surah", "meal", "juz", "hizb", "quarter", "page", "manzil", "ruku", "sajda"][..]),
+        (t("Searching and counting", "Arama ve sayma"), &["search", "word", "letter", "sign", "abjad", "name", "tajweed", "stats", "chart"][..]),
+        (t("Learning and keeping", "Öğrenme ve takip"), &["khatm", "hifz", "quiz", "log", "bookmark", "note", "collection"][..]),
+        (t("Tools", "Araçlar"), &["text", "ref", "audio", "export", "date"][..]),
+        (t("qurany itself", "qurany'nin kendisi"), &["info", "config", "alias", "shell", "serve", "completion"][..]),
+    ];
+    let list: Vec<String> = sections.iter().map(|(n, g)| format!("{n}\n{}", part(g))).collect();
+    format!("{} {}  {} {}\n\n{}\n\n{}\n\n{}\n{}\n\n{}", look.head("qurany"), env!("CARGO_PKG_VERSION"), COMMANDS.len(), t("commands. Usage: qn <group> <command>", "komut. Kullanım: qn <grup> <komut>"),
+        rows(look, tries), list.join("\n\n"), t("Options for every command", "Her komutun seçenekleri"), options(look, &every()), t("More: qn <group> --help, qn commands", "Devamı: qn <grup> --help, qn komutlar"))
 }
 
-pub fn run(args: &[String], lang: &str, color: bool, host: &Map<String, Value>) -> Output {
+fn output(e: Error, code: i32) -> Output {
+    Output { code, text: e.message, meal: e.meal }
+}
+
+pub fn run(args: &[String], lang: &str, color: bool, base: &Map<String, Value>, host: &mut Host) -> Output {
+    let lang = host.config("lang").unwrap_or_else(|| lang.to_string());
     let mut look = Look { tr: lang == "tr", color, answer: false };
-    let bad = |e: Error| Output { code: 2, text: e.message, meal: e.meal };
+    match host.config("color").as_deref() {
+        Some("always") => look.color = true,
+        Some("never") => look.color = false,
+        _ => {}
+    }
     // the language of the messages must be known before anything can go wrong
     if let Some(i) = args.iter().position(|a| a == "--lang" || a == "-l") {
         look.tr = args.get(i + 1).is_some_and(|l| l == "tr");
@@ -198,34 +259,130 @@ pub fn run(args: &[String], lang: &str, color: bool, host: &Map<String, Value>) 
             return Output { code: 0, text: format!("qurany {}", env!("CARGO_PKG_VERSION")), meal: None };
         }
     }
-    let mut a = match split(args, look.tr) {
+    // the reader's own short commands
+    let mut args = args.to_vec();
+    let own = args.first().and_then(|a| host.state.as_ref()?["alias"][a].as_str().map(words));
+    if let Some(w) = own {
+        args.splice(0..1, w);
+    }
+    let mut a = match split(&args, look.tr) {
         Ok(a) => a,
-        Err(e) => return bad(e),
+        Err(e) => return output(e, 2),
     };
-    match a.options.remove("color").as_ref().and_then(Value::as_str) {
+    let mut take = |k: &str| a.options.remove(k).and_then(|v| v.as_str().map(String::from).or(Some(String::new())));
+    match take("color").as_deref() {
         Some("always") => look.color = true,
         Some("never") => look.color = false,
         _ => {}
     }
-    a.options.remove("lang");
-    let as_json = a.options.remove("json").is_some();
-    let wants_help = a.options.remove("help").is_some() || a.words.first().is_some_and(|w| matches!(w.as_str(), "help" | "yardim" | "yardım"));
+    take("lang");
+    let format = if take("json").is_some() { Some("json".to_string()) } else { take("format").or_else(|| host.config("format")) };
+    let (template, file, copy) = (take("template"), take("out"), take("copy").is_some());
+    let wants_help = take("help").is_some() || a.words.first().is_some_and(|w| matches!(w.as_str(), "help" | "yardim" | "yardım"));
+    if let Some(f) = format.as_deref().filter(|f| !out::FORMATS.contains(f)) {
+        let all = out::FORMATS.join(", ");
+        return Output { code: 2, text: if look.tr { format!("\"{f}\" diye bir biçim yok. Olanlar: {all}") } else { format!("No format \"{f}\". There are: {all}") }, meal: None };
+    }
     if a.words.first().is_some_and(|w| matches!(w.as_str(), "help" | "yardim" | "yardım")) {
         a.words.remove(0);
     }
     if a.words.is_empty() || wants_help {
         return Output { code: 0, text: help(&a.words, &look), meal: None };
     }
+    if a.words.iter().any(|w| w == "-") {
+        let Some(t) = host.stdin.as_ref().map(|t| t.trim().to_string()).filter(|t| !t.is_empty()) else {
+            return Output { code: 2, text: if look.tr { "- borudan gelen metni bekler, bir şey gelmedi. Örnek: qn ref merge - < dosya" } else { "- stands for text from a pipe, and nothing came. Example: qn ref merge - < file" }.into(), meal: None };
+        };
+        a.words.iter_mut().filter(|w| *w == "-").for_each(|w| *w = t.clone());
+    }
     let (cmd, mut params) = match route(a.words, look.tr) {
         Ok(r) => r,
-        Err(e) => return bad(e),
+        Err(e) => return output(e, 2),
     };
     look.answer = a.options.contains_key("answer");
     params.extend(a.options);
-    params.extend(host.clone());
-    match execute(cmd, &params, look.tr) {
-        Ok(v) if as_json => Output { code: 0, text: serde_json::to_string_pretty(&v).unwrap(), meal: None },
+    params.extend(base.clone());
+    if file.is_some() || copy {
+        look.color = false;
+    }
+    let cell = RefCell::new(std::mem::take(host));
+    let answer = execute(cmd, &params, look.tr, &cell);
+    *host = cell.into_inner();
+    if let Some(a) = &mut host.ask {
+        a["session"]["lang"] = json!(if look.tr { "tr" } else { "en" });
+    }
+    let v = match answer {
+        Ok(v) => v,
+        Err(e) => return output(e, 1),
+    };
+    let text = match template {
+        Some(t) => out::fill(&v, &t),
+        None => out::format(&v, format.as_deref().unwrap_or("text"), &look),
+    };
+    let say = |en: String, tr: String| Output { code: 0, text: if look.tr { tr } else { en }, meal: None };
+    if let Some(f) = file {
+        let n = text.lines().count();
+        host.write.push((f.clone(), text + "\n"));
+        return say(format!("Written: {f} ({n} lines)"), format!("Yazıldı: {f} ({n} satır)"));
+    }
+    if copy {
+        host.run = match host.os.as_str() {
+            "macos" => vec![vec!["pbcopy".into()]],
+            // clip.exe does not read UTF-8
+            "windows" => vec![["powershell", "-NoProfile", "-Command", "[Console]::InputEncoding=[Text.UTF8Encoding]::new($false); Set-Clipboard -Value ([Console]::In.ReadToEnd())"].map(String::from).to_vec()],
+            _ => [&["wl-copy"][..], &["xclip", "-selection", "clipboard"], &["xsel", "-ib"]].iter().map(|c| c.iter().map(|s| s.to_string()).collect()).collect(),
+        };
+        host.feed = Some(text);
+        return say("Copied.".into(), "Kopyalandı.".into());
+    }
+    Output { code: 0, text, meal: None }
+}
+
+/// Goes on with a conversation. In the shell a line is a command, unless one of them has asked something.
+pub fn reply(session: &Value, line: Option<&str>, lang: &str, color: bool, base: &Map<String, Value>, host: &mut Host) -> Output {
+    let lang = session["lang"].as_str().unwrap_or(lang).to_string();
+    let tr = lang == "tr";
+    if session["shell"] == true {
+        let leaves = |l: &str| matches!(text::fold(l).as_str(), "q" | "quit" | "exit" | "cik" | "cikis");
+        let inner = session["inner"].is_object();
+        let Some(l) = line.filter(|l| inner || !leaves(l)) else {
+            return Output { code: 0, text: String::new(), meal: None };
+        };
+        let mut o = if inner {
+            reply(&session["inner"], line, &lang, color, base, host)
+        } else if l.trim().is_empty() {
+            Output { code: 0, text: String::new(), meal: None }
+        } else {
+            // a language set inside the session holds from the next line on
+            let lang = host.config("lang").unwrap_or_else(|| lang.clone());
+            run(&words(l.trim().strip_prefix("qn ").unwrap_or(l.trim())), &lang, color, base, host)
+        };
+        if o.meal.is_some() {
+            return o;
+        }
+        // a slip in one line does not end the session
+        o.code = 0;
+        host.serve = None;
+        let next = host.ask.take().filter(|a| a["session"]["shell"] != true);
+        host.ask = Some(match next {
+            Some(a) => json!({ "prompt": a["prompt"], "session": { "shell": true, "lang": lang, "inner": a["session"] } }),
+            None => json!({ "prompt": "qn> ", "session": { "shell": true, "lang": lang } }),
+        });
+        return o;
+    }
+    let (g, n) = session["run"].as_str().and_then(|r| r.split_once('.')).unwrap_or(("", ""));
+    let Some(cmd) = find(g, n) else { return Output { code: 2, text: "session?".into(), meal: None } };
+    let mut params = session["with"].as_object().cloned().unwrap_or_default();
+    params.extend(base.clone());
+    let look = Look { tr, color, answer: false };
+    let cell = RefCell::new(std::mem::take(host));
+    let answer = crate::session::step(&crate::engine::Q { cmd, params: &params, tr, host: &cell }, &session["data"], line);
+    *host = cell.into_inner();
+    if let Some(a) = &mut host.ask {
+        a["session"]["lang"] = json!(lang);
+    }
+    match answer {
         Ok(v) => Output { code: 0, text: look.answer(&v), meal: None },
-        Err(e) => Output { code: 1, ..bad(e) },
+        Err(e) => output(e, 1),
     }
 }

@@ -53,7 +53,7 @@ pub fn nearest(s: &str) -> Option<usize> {
 
 pub fn parse(s: &str) -> Result<Spans, RefError> {
     let mut out = vec![];
-    let clean = s.replace(['–', '—'], "-").replace(['،', ';'], ",");
+    let clean = s.replace(['–', '—'], "-").replace(['،', ';', '\n'], ",");
     for part in clean.split(',').map(str::trim).filter(|p| !p.is_empty()) {
         out.push(one(part)?);
     }

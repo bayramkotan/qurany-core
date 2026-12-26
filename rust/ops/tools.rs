@@ -2,7 +2,7 @@
 use crate::cli;
 use crate::data::{self, quran, AYAHS};
 use crate::engine::{closest, Result, Q};
-use crate::registry::{COMMANDS, GROUPS, OPTIONS};
+use crate::registry::{turkish, COMMANDS, GROUPS, OPTIONS};
 use crate::{refs, sha256, text};
 use serde_json::{json, Value};
 
@@ -77,8 +77,8 @@ pub fn text_checksum(_: &Q) -> Result {
     Ok(json!({ "text": "Tanzil Uthmani", "ayahs": AYAHS, "sha256": now, "expected": TEXT_SHA256, "intact": now == TEXT_SHA256 }))
 }
 
-fn reciter(q: &Q) -> Result<String> {
-    let s = q.get("reciter").unwrap_or_else(|| "Alafasy_128kbps".into());
+pub(super) fn reciter(q: &Q) -> Result<String> {
+    let s = q.get("reciter").or_else(|| q.host.borrow().config("reciter")).unwrap_or_else(|| "Alafasy_128kbps".into());
     let all = data::reciters();
     let id = |r: &Value| r[0].as_str().unwrap_or("").to_string();
     let key = s.to_lowercase();
@@ -93,7 +93,7 @@ fn reciter(q: &Q) -> Result<String> {
         None => q.err("reciter", format!("No reciter \"{s}\". `qn audio reciters` shows them all."), format!("\"{s}\" diye bir okuyucu yok. Hepsi: `qn audio reciters`")),
     }
 }
-fn urls(q: &Q) -> Result<Vec<(usize, String)>> {
+pub(super) fn urls(q: &Q) -> Result<Vec<(usize, String)>> {
     let r = reciter(q)?;
     Ok(q.ayahs()?.into_iter().map(|i| (i, format!("https://everyayah.com/data/{r}/{:03}{:03}.mp3", quran().ayahs[i].surah, quran().ayahs[i].number))).collect())
 }
@@ -115,7 +115,7 @@ pub fn audio_playlist(q: &Q) -> Result {
 
 // ---- export
 
-fn sources(q: &Q) -> Result<String> {
+pub(super) fn sources(q: &Q) -> Result<String> {
     let mut s = "Tanzil Uthmani, tanzil.net (CC BY 3.0)".to_string();
     for (m, _) in q.meals()? {
         s += &format!("; {} ({}{}{})", m.name, m.source, if m.version.is_empty() { "" } else { " v" }, m.version);
@@ -214,39 +214,139 @@ pub fn info_commands(q: &Q) -> Result {
     Ok(json!({ "count": rows.len(), "commands": rows }))
 }
 
-fn names(group: &str) -> String {
-    COMMANDS.iter().filter(|c| c.group == group).map(|c| c.name).collect::<Vec<_>>().join(" ")
+/// Commands whose description, name or example speaks of what is asked.
+pub fn info_find(q: &Q) -> Result {
+    let query = q.need("query")?;
+    let terms: Vec<String> = text::tokens(&query).into_iter().map(|t| t.word).collect();
+    let mut v: Vec<(usize, &crate::engine::Command)> = COMMANDS.iter().filter_map(|c| {
+        let g = GROUPS.iter().find(|g| g.name == c.group).unwrap();
+        let all = text::fold(&format!("{} {} {} {} {} {} {} {}", c.group, g.also, c.name, turkish(c.name).unwrap_or(""), c.en, c.tr, g.en, g.tr));
+        // a longer word in the question may stand for a shorter one in the text: memorising, memorise
+        let n = terms.iter().filter(|t| all.split(' ').any(|w| w.starts_with(t.as_str()) || (w.chars().count() > 3 && t.starts_with(w)) || (t.chars().count() > 5 && (text::distance(w, t) <= 1 || (w.chars().count() > 6 && w.chars().take(6).eq(t.chars().take(6))))))).count();
+        (n > 0).then_some((n, c))
+    }).collect();
+    v.sort_by_key(|x| std::cmp::Reverse(x.0));
+    let best = v.first().map_or(0, |x| x.0);
+    v.retain(|x| x.0 == best);
+    let rows: Vec<Value> = v.iter().map(|(_, c)| command_row(q, c)).collect();
+    Ok(json!({ "count": rows.len(), "commands": rows }))
 }
-/// Shell completion for `qn` and `qurany`; the group is the shell's name.
+fn command_row(q: &Q, c: &crate::engine::Command) -> Value {
+    json!({ "command": format!("{} {}", c.group, c.name), "about": if q.tr { c.tr } else { c.en }, "example": format!("qn {}", example(c)) })
+}
+pub fn example(c: &crate::engine::Command) -> String {
+    if c.example.contains(' ') || c.example == "today" { c.example.to_string() } else { format!("{} {}", c.group, c.name) }
+}
+pub fn info_groups(q: &Q) -> Result {
+    let rows: Vec<Value> = GROUPS.iter().map(|g| json!({ "group": g.name, "turkish": g.also, "commands": COMMANDS.iter().filter(|c| c.group == g.name).count(), "about": if q.tr { g.tr } else { g.en } })).collect();
+    Ok(json!({ "total": COMMANDS.len(), "rows": rows }))
+}
+pub fn info_options(q: &Q) -> Result {
+    let rows: Vec<Value> = OPTIONS.iter().map(|o| json!({ "option": format!("--{}", o.name), "short": if o.short.is_empty() { String::new() } else { format!("-{}", o.short) }, "for_every_command": crate::registry::common(o.name), "about": if q.tr { o.tr } else { o.en } })).collect();
+    Ok(json!({ "count": rows.len(), "rows": rows }))
+}
+pub fn info_examples(q: &Q) -> Result {
+    let g = q.get("group").and_then(|g| cli::group(&g)).map(|g| g.name);
+    if q.get("group").is_some() && g.is_none() {
+        return info_commands(q);
+    }
+    let rows: Vec<Value> = COMMANDS.iter().filter(|c| g.is_none_or(|g| g == c.group)).map(|c| json!({ "example": format!("qn {}", example(c)), "about": if q.tr { c.tr } else { c.en } })).collect();
+    Ok(json!({ "count": rows.len(), "rows": rows }))
+}
+pub fn info_refs(q: &Q) -> Result {
+    let rows = [("2:255", "one ayah", "bir ayet"), ("2:255-257", "several", "birkaç ayet"), ("2:285-3:5", "across surahs", "sureler arası"), ("18", "a whole surah", "bütün sure"), ("yasin 1-12", "by name", "adıyla"), ("112-114", "several surahs", "birkaç sure"), ("juz 30", "juz, hizb, quarter, page, manzil, ruku", "cüz, hizb, çeyrek, sayfa, menzil, rükû"),
+        ("page 50-52", "several pages", "birkaç sayfa"), ("1, 36:1-5, juz 30", "a list", "bir liste"), ("ayetel kursi", "ayat al-kursi", "âyetelkürsî"), ("all", "the whole Qur'an", "Kur'an'ın tamamı"), ("@bookmarks", "your bookmarks", "yer imlerin"), ("@dua", "your collection called dua", "dua adlı listen"), ("@last", "where you stopped", "kaldığın yer"), ("-", "what comes through a pipe", "borudan gelen")];
+    Ok(json!({ "rows": rows.iter().map(|r| json!({ "write": r.0, "means": if q.tr { r.2 } else { r.1 } })).collect::<Vec<_>>() }))
+}
+pub fn info_tip(q: &Q) -> Result {
+    let mut rng = q.rng()?;
+    let c = &COMMANDS[rng.below(COMMANDS.len())];
+    Ok(json!({ "try": format!("qn {}", example(c)), "about": if q.tr { c.tr } else { c.en }, "seed": rng.seed }))
+}
+pub fn info_doctor(q: &Q) -> Result {
+    let whole = text_checksum(q)?["intact"] == true;
+    let h = q.host.borrow();
+    let s = h.state.as_ref();
+    let n = |k: &str| s.and_then(|s| s[k].as_array()).map_or(0, Vec::len);
+    let rows = [
+        (q.say("Arabic text unaltered", "Arapça metin değişmemiş"), whole, "Tanzil, SHA-256".to_string()),
+        (q.say("commands", "komutlar"), true, format!("{} / {}", COMMANDS.len(), GROUPS.len())),
+        (q.say("translations", "mealler"), !data::meals().is_empty(), data::meals().len().to_string()),
+        (q.say("records can be kept", "kayıt tutulabiliyor"), s.is_some(), h.home.clone()),
+        (q.say("bookmarks, notes, log", "yer imi, not, günlük"), true, format!("{}, {}, {}", n("bookmarks"), n("notes"), n("log"))),
+    ];
+    Ok(json!({ "version": env!("CARGO_PKG_VERSION"), "system": if h.os.is_empty() { "-" } else { &h.os }, "rows": rows.iter().map(|r| json!({ "what": r.0, "ok": r.1, "detail": r.2 })).collect::<Vec<_>>() }))
+}
+/// `qn info man > qn.1`
+pub fn info_man(q: &Q) -> Result {
+    let esc = |s: &str| s.replace('\\', "\\e").replace('-', "\\-").replace('\'', "\\(aq");
+    let mut s = format!(".TH QN 1 \"\" \"qurany {}\"\n.SH NAME\nqn, qurany \\- {}\n.SH SYNOPSIS\n.B qn\n[group] [command] [arguments] [options]\n.SH COMMANDS\n", env!("CARGO_PKG_VERSION"), q.say("the Qur\\(aqan on the command line", "komut satırında Kur\\(aqan"));
+    for g in GROUPS {
+        s += &format!(".SS {}\n{}\n", g.name, esc(if q.tr { g.tr } else { g.en }));
+        for c in COMMANDS.iter().filter(|c| c.group == g.name) {
+            s += &format!(".TP\n.B {}\n{}\n", esc(&cli::usage(c)), esc(if q.tr { c.tr } else { c.en }));
+        }
+    }
+    s += ".SH OPTIONS\n";
+    for o in OPTIONS {
+        s += &format!(".TP\n.B \\-\\-{}\n{}\n", esc(o.name), esc(if q.tr { o.tr } else { o.en }));
+    }
+    Ok(json!({ "content": s.trim_end() }))
+}
+/// A file of commands, one to a line; `#` begins a remark.
+pub fn shell_run(q: &Q) -> Result {
+    let t = q.need("text")?;
+    let mut out = vec![];
+    for l in t.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')) {
+        let mut h = q.host.borrow().clone();
+        let base = q.params.iter().filter(|(k, _)| crate::HOST.contains(&k.as_str())).map(|(k, v)| (k.clone(), v.clone())).collect();
+        let o = cli::run(&cli::words(l.strip_prefix("qn ").unwrap_or(l)), if q.tr { "tr" } else { "en" }, false, &base, &mut h);
+        if let Some(m) = o.meal {
+            return Err(crate::engine::Error { code: "meal_not_loaded", message: o.text, meal: Some(m) });
+        }
+        if o.code != 0 {
+            return q.err("line", format!("{l}\n{}", o.text), format!("{l}\n{}", o.text));
+        }
+        h.ask = None;
+        h.serve = None;
+        *q.host.borrow_mut() = h;
+        out.push(o.text);
+    }
+    Ok(json!({ "content": out.join("\n\n") }))
+}
+
+/// Shell completion for `qn` and `qurany`. The scripts ask the program itself, so surah names,
+/// translations, reciters and your own shortcuts are offered too.
 pub fn completion(q: &Q) -> Result {
-    let groups = GROUPS.iter().map(|g| g.name).collect::<Vec<_>>().join(" ");
-    let options = OPTIONS.iter().map(|o| format!("--{}", o.name)).collect::<Vec<_>>().join(" ");
     let s = match q.cmd.name {
-        "bash" => {
-            let cases: String = GROUPS.iter().map(|g| format!("    {}) w=\"{}\" ;;\n", g.name, names(g.name))).collect();
-            format!("_qurany() {{\n  local cur=\"${{COMP_WORDS[COMP_CWORD]}}\" w=\"\"\n  if [[ $cur == -* ]]; then w=\"{options}\"\n  elif [[ $COMP_CWORD -eq 1 ]]; then w=\"{groups}\"\n  elif [[ $COMP_CWORD -eq 2 ]]; then case \"${{COMP_WORDS[1]}}\" in\n{cases}  esac; fi\n  COMPREPLY=($(compgen -W \"$w\" -- \"$cur\"))\n}}\ncomplete -F _qurany qn qurany")
-        }
-        "zsh" => {
-            let cases: String = GROUPS.iter().map(|g| format!("    {}) compadd {} ;;\n", g.name, names(g.name))).collect();
-            format!("#compdef qn qurany\n_qurany() {{\n  if [[ $PREFIX == -* ]]; then compadd -- {options}\n  elif (( CURRENT == 2 )); then compadd {groups}\n  elif (( CURRENT == 3 )); then case $words[2] in\n{cases}  esac; fi\n}}\ncompdef _qurany qn qurany")
-        }
-        "fish" => {
-            let mut s = String::new();
-            for cmd in ["qn", "qurany"] {
-                for g in GROUPS {
-                    s += &format!("complete -c {cmd} -f -n __fish_use_subcommand -a {} -d \"{}\"\n", g.name, if q.tr { g.tr } else { g.en });
-                    s += &format!("complete -c {cmd} -f -n \"test (count (commandline -opc)) -eq 2; and contains -- {} (commandline -opc)\" -a \"{}\"\n", g.name, names(g.name));
-                }
-                for o in OPTIONS {
-                    s += &format!("complete -c {cmd} -l {}\n", o.name);
-                }
-            }
-            s.trim_end().to_string()
-        }
-        _ => {
-            let cases: String = GROUPS.iter().map(|g| format!("    '{}' = '{}'\n", g.name, names(g.name))).collect();
-            format!("Register-ArgumentCompleter -Native -CommandName qn, qurany -ScriptBlock {{\n  param($word, $ast, $at)\n  $sub = @{{\n{cases}  }}\n  $n = $ast.CommandElements.Count; if ($word) {{ $n-- }}\n  $w = if ($word -like '-*') {{ '{options}' }} elseif ($n -eq 1) {{ '{groups}' }} elseif ($n -eq 2) {{ $sub[\"$($ast.CommandElements[1])\"] }}\n  \"$w\" -split ' ' | Where-Object {{ $_ -and $_ -like \"$word*\" }} | ForEach-Object {{ [System.Management.Automation.CompletionResult]::new($_) }}\n}}")
-        }
+        "bash" => r#"_qurany() {
+  local line="${COMP_LINE:0:COMP_POINT}" cur="${COMP_WORDS[COMP_CWORD]}" IFS=$'\n'
+  [[ $line == *' ' ]] && line="${line% }"$'\x01'
+  COMPREPLY=($(qn completion suggest -- "$line" 2>/dev/null | cut -f1))
+  [[ $cur == *:* ]] && COMPREPLY=()
+}
+complete -o default -F _qurany qn qurany"#,
+        "zsh" => r#"#compdef qn qurany
+_qurany() {
+  local line="${(j: :)words[1,CURRENT]}" ; local -a list
+  [[ -z $words[CURRENT] ]] && line="${line% }"$'\x01'
+  list=("${(@f)$(qn completion suggest -- "$line" 2>/dev/null | sed 's/:/\\:/g; s/\t/:/')}")
+  [[ -n $list ]] && _describe 'qurany' list
+}
+compdef _qurany qn qurany"#,
+        "fish" => r#"function __qurany
+  set -l line (commandline -cp)
+  string match -q -- '* ' $line; and set line (string trim -r -- $line)\x01
+  qn completion suggest -- "$line" 2>/dev/null
+end
+complete -c qn -f -a '(__qurany)'
+complete -c qurany -f -a '(__qurany)'"#,
+        _ => r#"Register-ArgumentCompleter -Native -CommandName qn, qurany -ScriptBlock {
+  param($word, $ast, $at)
+  $line = "$ast"; if ($line.Length -gt $at) { $line = $line.Substring(0, $at) }
+  if (-not $word) { $line = $line.TrimEnd() + [char]1 }
+  qn completion suggest -- $line 2>$null | ForEach-Object { $a, $b = $_ -split "`t", 2; if (-not $b) { $b = $a }; [System.Management.Automation.CompletionResult]::new($a, $a, 'ParameterValue', $b) }
+}"#,
     };
     Ok(json!({ "content": s }))
 }

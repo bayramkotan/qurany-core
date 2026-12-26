@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::OnceLock;
 
 #[derive(Clone, Copy, PartialEq)]
-enum How {
+pub(super) enum How {
     /// Each term starts a word; in Arabic it may stand anywhere in the word, as و، ال، ب attach in front.
     Start,
     Whole,
@@ -31,7 +31,7 @@ fn fits(word: &str, term: &str, how: How, arabic: bool) -> bool {
 }
 
 /// Which words of an ayah answer the question; empty when it does not match.
-fn hits(words: &[&str], terms: &[String], how: How, arabic: bool) -> Vec<usize> {
+pub(super) fn hits(words: &[&str], terms: &[String], how: How, arabic: bool) -> Vec<usize> {
     if how == How::Phrase {
         return words.windows(terms.len()).enumerate().filter(|(_, w)| w.iter().zip(terms).all(|(a, b)| a == b)).flat_map(|(i, w)| i..i + w.len()).collect();
     }
@@ -58,33 +58,35 @@ fn hits(words: &[&str], terms: &[String], how: How, arabic: bool) -> Vec<usize> 
     out
 }
 
-struct Found {
-    ayah: usize,
+pub(super) struct Found {
+    pub ayah: usize,
     /// Position in the list of translations; `None` is the Arabic text.
-    meal: Option<usize>,
-    spans: Vec<(usize, usize)>,
+    pub meal: Option<usize>,
+    pub spans: Vec<(usize, usize)>,
 }
 
-struct Answer {
-    found: Vec<Found>,
-    meals: Vec<(crate::data::MealInfo, std::sync::Arc<crate::data::Meal>)>,
-    terms: Vec<String>,
-    arabic: bool,
+pub(super) struct Answer {
+    pub found: Vec<Found>,
+    pub meals: Vec<(crate::data::MealInfo, std::sync::Arc<crate::data::Meal>)>,
+    pub terms: Vec<String>,
+    pub arabic: bool,
 }
 
 /// Arabic words of an ayah folded, with the mushaf word each belongs to.
-fn arabic_words(i: usize) -> (Vec<&'static str>, Vec<usize>) {
+pub(super) fn arabic_words(i: usize) -> (Vec<&'static str>, Vec<usize>) {
     quran().ayahs[i].words.iter().enumerate().flat_map(|(n, w)| w.folded.iter().map(move |f| (f.as_str(), n))).unzip()
 }
 
-fn look(q: &Q, how: How) -> Result<Answer> {
-    let query = q.need("query")?;
-    let terms: Vec<String> = text::tokens(&query).into_iter().map(|t| t.word).collect();
+pub(super) fn look(q: &Q, how: How) -> Result<Answer> {
+    look_for(q, &q.need("query")?, how)
+}
+pub(super) fn look_for(q: &Q, query: &str, how: How) -> Result<Answer> {
+    let terms: Vec<String> = text::tokens(query).into_iter().map(|t| t.word).collect();
     if terms.is_empty() {
         return q.err("missing", "Nothing to search for: write at least one letter.", "Aranacak bir şey yok: en az bir harf yaz.");
     }
     // Arabic script without --meal means the Qur'an itself, not an Urdu or Persian translation
-    let arabic = text::is_arabic(&query) && q.get("meal").is_none();
+    let arabic = text::is_arabic(query) && q.get("meal").is_none();
     let meals = if arabic { vec![] } else { q.meals()? };
     if !arabic && meals.is_empty() {
         return q.err("meal", "Choose a translation to search in.", "İçinde aranacak bir meal seç.");
@@ -112,7 +114,7 @@ fn look(q: &Q, how: How) -> Result<Answer> {
     Ok(Answer { found, meals, terms, arabic })
 }
 
-fn answer(q: &Q, a: Answer) -> Result {
+pub(super) fn answer(q: &Q, a: Answer) -> Result {
     let total: HashSet<usize> = a.found.iter().map(|f| f.ayah).collect();
     let count: usize = a.found.iter().map(|f| f.spans.len()).sum();
     let limit = q.limit(20)?;
@@ -139,7 +141,7 @@ fn answer(q: &Q, a: Answer) -> Result {
         }
     }
     let place = if a.arabic { q.say("Arabic text", "Arapça metin") } else { a.meals.iter().map(|(m, _)| m.id.as_str()).collect::<Vec<_>>().join(", ") };
-    Ok(json!({ "query": a.terms.join(" "), "searched": place, "total": total.len(), "hits": count, "shown": rows.len(), "ayahs": rows }))
+    Ok(json!({ "query": q.get("query"), "searched": place, "total": total.len(), "hits": count, "shown": rows.len(), "ayahs": rows }))
 }
 
 pub fn search_text(q: &Q) -> Result {
@@ -184,7 +186,7 @@ pub fn search_count(q: &Q) -> Result {
         let name = s.map_or_else(|| q.say("Arabic text", "Arapça metin"), |n| a.meals[n].0.id.clone());
         rows.push(json!({ "searched": name, "ayahs": f.len(), "hits": f.iter().map(|f| f.spans.len()).sum::<usize>() }));
     }
-    Ok(json!({ "query": a.terms.join(" "), "rows": rows }))
+    Ok(json!({ "query": q.get("query"), "rows": rows }))
 }
 
 pub fn search_surahs(q: &Q) -> Result {
@@ -196,7 +198,7 @@ pub fn search_surahs(q: &Q) -> Result {
         e.1 += f.spans.len();
     }
     let rows: Vec<Value> = by.iter().map(|(&s, (ids, n))| json!({ "surah": s, "name": q.surah_name(s), "ayahs": ids.len(), "hits": n })).collect();
-    Ok(json!({ "query": a.terms.join(" "), "count": rows.len(), "rows": rows }))
+    Ok(json!({ "query": q.get("query"), "count": rows.len(), "rows": rows }))
 }
 
 pub fn search_forms(q: &Q) -> Result {
@@ -211,7 +213,7 @@ pub fn search_forms(q: &Q) -> Result {
     let mut rows: Vec<_> = by.into_iter().collect();
     rows.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
     let total = rows.len();
-    Ok(json!({ "query": a.terms.join(" "), "total": total, "rows": rows.iter().take(q.limit(30)?).map(|(w, n)| json!({ "form": w, "times": n })).collect::<Vec<_>>() }))
+    Ok(json!({ "query": q.get("query"), "total": total, "rows": rows.iter().take(q.limit(30)?).map(|(w, n)| json!({ "form": w, "times": n })).collect::<Vec<_>>() }))
 }
 
 pub fn search_notes(q: &Q) -> Result {
@@ -236,21 +238,43 @@ pub fn search_notes(q: &Q) -> Result {
 // ---- words of the Arabic text
 
 /// Every mushaf word in scope: ayah, position, word.
-fn each(q: &Q) -> Result<Vec<(usize, usize, &'static crate::data::Word)>> {
+pub(super) fn each(q: &Q) -> Result<Vec<(usize, usize, &'static crate::data::Word)>> {
     Ok(q.scope()?.into_iter().flat_map(|i| quran().ayahs[i].words.iter().enumerate().map(move |(n, w)| (i, n, w))).collect())
 }
 
 /// Words equal to the asked one. More than one word is looked up as written together.
-fn matching(q: &Q) -> Result<Vec<(usize, usize, &'static crate::data::Word)>> {
+pub(super) fn matching(q: &Q) -> Result<Vec<(usize, usize, &'static crate::data::Word)>> {
     let word = q.need("word")?;
     if !text::is_arabic(&word) {
         return q.err("arabic", "Write the word in Arabic letters, for example: qn word صلاة. To search a translation use qn search.", "Kelimeyi Arap harfleriyle yaz, örneğin: qn word صلاة. Mealde aramak için qn search kullan.");
     }
     let f = text::fold(&word);
-    Ok(each(q)?.into_iter().filter(|(_, _, w)| w.folded.contains(&f) || w.folded.join(" ") == f).collect())
+    let asked = vowels(&word);
+    // vowels count when they are written: الجَنّة is the garden, الجِنّة the jinn
+    let sounds = |i: usize, w: &crate::data::Word| {
+        let theirs = vowels(&text::cut(quran().ayahs[i].text, w.start, w.end));
+        asked.iter().all(|a| a.1.is_none()) || theirs.len() < asked.len() || theirs.windows(asked.len()).any(|t| t.iter().zip(&asked).all(|(t, a)| t.0 == a.0 && (a.1.is_none() || a.1 == t.1)))
+    };
+    Ok(each(q)?.into_iter().filter(|(i, _, w)| (w.folded.contains(&f) || w.folded.join(" ") == f) && sounds(*i, w)).collect())
+}
+/// Consonants, each with the short vowel above or below it.
+fn vowels(s: &str) -> Vec<(char, Option<char>)> {
+    let mut out: Vec<(char, Option<char>)> = vec![];
+    for c in s.chars() {
+        match c {
+            '\u{64e}' | '\u{650}' | '\u{64f}' | '\u{652}' => {
+                if let Some(l) = out.last_mut().filter(|l| l.1.is_none()) {
+                    l.1 = Some(c);
+                }
+            }
+            '\u{64b}' | '\u{64c}' | '\u{64d}' | '\u{670}' | '\u{651}' | '\u{653}' => {}
+            c => text::skeleton(&text::fold(&c.to_string())).chars().for_each(|c| out.push((c, None))),
+        }
+    }
+    out
 }
 
-fn spot(i: usize, n: usize) -> String {
+pub(super) fn spot(i: usize, n: usize) -> String {
     format!("{}:{}", quran().reference(i), n + 1)
 }
 
@@ -271,7 +295,7 @@ pub fn word_where(q: &Q) -> Result {
     rows.truncate(q.limit(50)?);
     Ok(json!({ "total": m.len(), "rows": rows }))
 }
-fn tally<'a>(words: impl Iterator<Item = &'a str>) -> Vec<(&'a str, usize)> {
+pub(super) fn tally<'a>(words: impl Iterator<Item = &'a str>) -> Vec<(&'a str, usize)> {
     let mut by: HashMap<&str, usize> = HashMap::new();
     words.for_each(|w| *by.entry(w).or_default() += 1);
     let mut v: Vec<_> = by.into_iter().collect();
@@ -353,10 +377,10 @@ pub fn word_shared(q: &Q) -> Result {
 
 // ---- letters
 
-const ALPHABET: &str = "ابتثجحخدذرزسشصضطظعغفقكلمنهوي";
+pub(super) const ALPHABET: &str = "ابتثجحخدذرزسشصضطظعغفقكلمنهوي";
 
 /// ء stays itself; carriers count as the letter that is written: أ إ آ ا, ؤ و, ئ ى ي, ة ت.
-fn base(c: char) -> char {
+pub(super) fn base(c: char) -> char {
     match c {
         'أ' | 'إ' | 'آ' | 'ٱ' => 'ا',
         'ؤ' => 'و',
@@ -365,14 +389,14 @@ fn base(c: char) -> char {
         c => c,
     }
 }
-fn letter_counts(ids: &[usize]) -> HashMap<char, usize> {
+pub(super) fn letter_counts(ids: &[usize]) -> HashMap<char, usize> {
     let mut by = HashMap::new();
     for &i in ids {
         quran().ayahs[i].clean.chars().filter(|c| *c != ' ').for_each(|c| *by.entry(base(c)).or_default() += 1);
     }
     by
 }
-fn letter(q: &Q) -> Result<char> {
+pub(super) fn letter(q: &Q) -> Result<char> {
     let s = text::strip(&q.need("letter")?);
     let mut c = s.chars().map(base).filter(|c| ALPHABET.contains(*c) || *c == 'ء');
     match (c.next(), c.next()) {
@@ -470,28 +494,38 @@ pub fn text_find(q: &Q) -> Result {
     if !text::is_arabic(&quote) {
         return q.err("arabic", "Paste the quotation in Arabic. To search a translation use qn search.", "Alıntıyı Arapça yapıştır. Mealde aramak için qn search kullan.");
     }
-    let folded = text::fold(&quote).replace(' ', "");
+    let found = locate(&quote);
+    if !found.is_empty() {
+        let rows: Vec<Value> = found.iter().take(q.limit(20)?).map(|&(a, b)| {
+            json!({ "ref": crate::refs::write(a, b), "surah": q.surah_name(quran().ayahs[a].surah), "text": quran().ayahs[a..=b].iter().map(|a| a.text).collect::<Vec<_>>().join(" ۝ ") })
+        }).collect();
+        return Ok(json!({ "found": true, "total": found.len(), "ayahs": rows }));
+    }
+    let near = closest_ayahs(&quote);
+    let rows: Vec<Value> = near.iter().take(5).map(|&(p, i)| json!({ "ref": quran().reference(i), "likeness": p, "text": quran().ayahs[i].text })).collect();
+    Ok(json!({ "found": false, "note": q.say("This is not written in the Qur'an word for word. Closest ayahs:", "Bu ifade Kur'an'da kelimesi kelimesine geçmiyor. En yakın ayetler:"), "ayahs": rows }))
+}
+
+/// Every place where the quotation stands word for word.
+pub(super) fn locate(quote: &str) -> Vec<(usize, usize)> {
+    let folded = text::fold(quote).replace(' ', "");
     // everyday spelling, mushaf spelling, consonants only
     static STREAMS: OnceLock<[Stream; 3]> = OnceLock::new();
     let streams = STREAMS.get_or_init(|| [stream(|w, _| w.folded.concat()), stream(|_, u| text::fold(u)), stream(|w, _| text::skeleton(&w.folded.concat()))]);
-    for (s, needle) in streams.iter().zip([&folded, &folded, &text::skeleton(&folded)]) {
-        let found = s.find(needle);
-        if !found.is_empty() {
-            let rows: Vec<Value> = found.iter().take(q.limit(20)?).map(|&(a, b)| {
-                json!({ "ref": crate::refs::write(a, b), "surah": q.surah_name(quran().ayahs[a].surah), "text": quran().ayahs[a..=b].iter().map(|a| a.text).collect::<Vec<_>>().join(" ۝ ") })
-            }).collect();
-            return Ok(json!({ "found": true, "total": found.len(), "ayahs": rows }));
-        }
-    }
-    // no exact place: the ayahs that share most of its words
-    let mine: HashSet<String> = text::tokens(&quote).into_iter().map(|t| text::skeleton(&t.word)).filter(|w| !w.is_empty()).collect();
+    let bones = text::skeleton(&folded);
+    let found = streams.iter().zip([&folded, &folded, &bones]).map(|(s, needle)| s.find(needle)).find(|f| !f.is_empty());
+    found.unwrap_or_default()
+}
+
+/// The ayahs that share most of its words, with the likeness in percent.
+pub(super) fn closest_ayahs(quote: &str) -> Vec<(usize, usize)> {
+    let mine: HashSet<String> = text::tokens(quote).into_iter().map(|t| text::skeleton(&t.word)).filter(|w| !w.is_empty()).collect();
     let mut near: Vec<(usize, usize)> = (0..AYAHS).map(|i| {
         let theirs: HashSet<String> = quran().ayahs[i].words.iter().flat_map(|w| w.folded.iter().map(|f| text::skeleton(f))).collect();
         (percent(mine.intersection(&theirs).count(), mine.union(&theirs).count()).round() as usize, i)
     }).filter(|x| x.0 >= 30).collect();
     near.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
-    let rows: Vec<Value> = near.iter().take(5).map(|&(p, i)| json!({ "ref": quran().reference(i), "likeness": p, "text": quran().ayahs[i].text })).collect();
-    Ok(json!({ "found": false, "note": q.say("This is not written in the Qur'an word for word. Closest ayahs:", "Bu ifade Kur'an'da kelimesi kelimesine geçmiyor. En yakın ayetler:"), "ayahs": rows }))
+    near
 }
 
 /// Compares a quotation with an ayah, word by word.

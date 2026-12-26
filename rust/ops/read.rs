@@ -163,12 +163,12 @@ pub fn ayah_cite(q: &Q) -> Result {
 
 // ---- surahs
 
-fn surah_row(q: &Q, n: usize) -> Value {
+pub fn surah_row(q: &Q, n: usize) -> Value {
     let s = &quran().surahs[n - 1];
     json!({ "surah": n, "name": q.surah_name(n), "arabic": s.arabic, "ayahs": s.ayahs, "revealed": place(q, s.meccan), "order": s.order, "page": quran().part("page", s.first) })
 }
 
-fn surah_rows(q: &Q, ids: impl IntoIterator<Item = usize>) -> Result {
+pub fn surah_rows(q: &Q, ids: impl IntoIterator<Item = usize>) -> Result {
     let rows: Vec<Value> = ids.into_iter().map(|n| surah_row(q, n)).collect();
     Ok(json!({ "count": rows.len(), "surahs": rows }))
 }
@@ -217,7 +217,7 @@ pub fn surah_info(q: &Q) -> Result {
     };
     let ayahs = &k.ayahs[s.first..=last];
     Ok(json!({
-        "surah": s.number, "name": q.surah_name(s.number), "arabic": s.arabic, "latin": s.latin, "turkish": s.turkish, "meaning": s.meaning,
+        "surah": s.number, "name": q.surah_name(s.number), "arabic": s.arabic, "latin": s.latin, "turkish": s.turkish, "meaning": if q.tr { s.anlam } else { &s.meaning },
         "revealed": place(q, s.meccan), "order": s.order, "ayahs": s.ayahs,
         "rukus": k.part("ruku", last) - k.part("ruku", s.first) + 1,
         "words": ayahs.iter().map(|a| a.words.len()).sum::<usize>(), "letters": ayahs.iter().map(|a| letters(&a.clean)).sum::<usize>(),
@@ -235,7 +235,7 @@ pub fn surah_find(q: &Q) -> Result {
                 let d = text::distance(&n, &key);
                 (d <= 2 && d * 4 <= key.chars().count()).then_some(2 + d)
             }
-        }).chain(text::fold(&s.meaning).contains(&text::fold(&query)).then_some(3)).min().map(|d| (d, s.number))
+        }).chain([s.meaning.as_str(), s.anlam].iter().any(|m| text::fold(m).contains(&text::fold(&query))).then_some(3)).min().map(|d| (d, s.number))
     }).collect();
     hits.sort();
     if hits.iter().any(|h| h.0 < 3) {
@@ -312,7 +312,7 @@ pub fn surah_compare(q: &Q) -> Result {
 
 // ---- juz, hizb, quarter, page, manzil, ruku: the group name is the unit
 
-fn number(q: &Q) -> Result<usize> {
+pub fn number(q: &Q) -> Result<usize> {
     let (u, max) = (q.cmd.group, quran().units[q.cmd.group].len());
     q.within("n", None, 1, max).or_else(|e| if e.code == "range" {
         q.err("range", format!("The number of a {u} goes from 1 to {max}."), format!("Bu sayı 1 ile {max} arasında olmalı."))
@@ -321,7 +321,7 @@ fn number(q: &Q) -> Result<usize> {
     })
 }
 
-fn unit_row(q: &Q, n: usize) -> Value {
+pub fn unit_row(q: &Q, n: usize) -> Value {
     let k = quran();
     let (a, b) = k.span(q.cmd.group, n);
     let surahs = (k.ayahs[a].surah, k.ayahs[b].surah);

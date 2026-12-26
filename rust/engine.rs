@@ -1,7 +1,9 @@
 //! What every command shares: its description, its arguments, its errors.
 use crate::data::{self, quran, Meal, MealInfo, Missing};
 use crate::refs::{self, Spans};
+use crate::text;
 use serde_json::{json, Map, Value};
+use std::cell::RefCell;
 use std::sync::Arc;
 
 pub type Result<T = Value> = std::result::Result<T, Error>;
@@ -26,14 +28,70 @@ pub struct Command {
     pub run: fn(&Q) -> Result,
 }
 
+/// What the program around the engine brings along, and what it has to do afterwards.
+/// The engine itself touches no file, no network and no screen.
+#[derive(Default, Debug, Clone)]
+pub struct Host {
+    /// `linux`, `macos`, `windows` or empty.
+    pub os: String,
+    /// Columns of the terminal; 0 when there is none.
+    pub width: usize,
+    /// The folder with the reader's records, only to be able to name it.
+    pub home: String,
+    /// The reader's records: bookmarks, notes, plans, settings. `None` when nothing can be kept.
+    pub state: Option<Value>,
+    /// Text that came in through a pipe; stands wherever `-` is written.
+    pub stdin: Option<String>,
+    /// What `fetch` brought.
+    pub fetched: Option<String>,
+
+    /// The records have changed and must be kept.
+    pub changed: bool,
+    /// Files to write: path and content. Paths beginning with `~qurany/` lie in the reader's folder.
+    pub write: Vec<(String, String)>,
+    /// Programs to try, the first that exists is run.
+    pub run: Vec<Vec<String>>,
+    /// Text for that program.
+    pub feed: Option<String>,
+    /// An address to download; the same question is asked again with the text in `fetched`.
+    pub fetch: Option<String>,
+    /// Ask the reader for a line and answer with it: `prompt` and `session`.
+    pub ask: Option<Value>,
+    /// Stay and answer: `{"http": port}` or `{"mcp": true}`.
+    pub serve: Option<Value>,
+}
+
+impl Host {
+    pub fn config(&self, key: &str) -> Option<String> {
+        self.state.as_ref()?["config"][key].as_str().map(String::from)
+    }
+}
+
 /// One question to the engine.
 pub struct Q<'a> {
     pub cmd: &'static Command,
     pub params: &'a Map<String, Value>,
     pub tr: bool,
+    pub host: &'a RefCell<Host>,
 }
 
 impl Q<'_> {
+    /// The reader's records.
+    pub fn state(&self) -> Result {
+        match &self.host.borrow().state {
+            Some(s) => Ok(s.clone()),
+            None => self.err("state", "This command keeps records, and there is no place to keep them here.", "Bu komut kayıt tutar, burada kayıt tutacak yer yok."),
+        }
+    }
+    pub fn keep(&self, s: Value) {
+        let mut h = self.host.borrow_mut();
+        h.state = Some(s);
+        h.changed = true;
+    }
+    /// Today, as days since 1970.
+    pub fn today(&self) -> i64 {
+        (self.now() / 86400) as i64
+    }
     pub fn say(&self, en: &str, tr: &str) -> String {
         if self.tr { tr } else { en }.to_string()
     }
@@ -79,12 +137,14 @@ impl Q<'_> {
     }
     /// How many results to show; 0 means all.
     pub fn limit(&self, default: usize) -> Result<usize> {
-        Ok(match self.num("limit")?.unwrap_or(default) {
+        let mine = self.host.borrow().config("limit").and_then(|n| n.parse().ok());
+        Ok(match self.num("limit")?.or(mine).unwrap_or(default) {
             0 => usize::MAX,
             n => n,
         })
     }
     pub fn parse(&self, s: &str) -> Result<Spans> {
+        let s = &if s.contains('@') { self.unfold(s)? } else { s.to_string() };
         refs::parse(s).or_else(|e| {
             let p = &e.part;
             match (e.range, e.near) {
@@ -93,6 +153,27 @@ impl Q<'_> {
                 _ => self.err("ref", format!("\"{p}\" is not a reference. Write 2:255, yasin 1-12, juz 30 or page 50."), format!("\"{p}\" bir ayet yeri değil. 2:255, yasin 1-12, cüz 30 ya da sayfa 50 gibi yaz.")),
             }
         })
+    }
+    /// `@bookmarks`, `@last` and the reader's own collections stand for the ayahs in them.
+    fn unfold(&self, s: &str) -> Result<String> {
+        let state = self.state()?;
+        let mut out = vec![];
+        for p in s.split(',').map(str::trim) {
+            let Some(name) = p.strip_prefix('@') else {
+                out.push(p.to_string());
+                continue;
+            };
+            let refs: Vec<String> = match text::fold(name).as_str() {
+                "bookmarks" | "yerimleri" | "yerimi" => state["bookmarks"].as_array().into_iter().flatten().filter_map(|b| b["ref"].as_str().map(String::from)).collect(),
+                "last" | "son" => state["place"]["ref"].as_str().map(String::from).into_iter().collect(),
+                n => state["collections"][n].as_array().into_iter().flatten().filter_map(|r| r.as_str().map(String::from)).collect(),
+            };
+            if refs.is_empty() {
+                return self.err("ref", format!("There is nothing in @{name}. See: qn collection list"), format!("@{name} içinde bir şey yok. Hepsi: qn collection list"));
+            }
+            out.extend(refs);
+        }
+        Ok(out.join(","))
     }
     pub fn spans(&self) -> Result<Spans> {
         self.parse(&self.need("ref")?)
@@ -119,7 +200,7 @@ impl Q<'_> {
     }
     /// `--meal`: ids or languages joined with commas, `none`, `all`, or what suits the interface language.
     pub fn meals(&self) -> Result<Vec<(MealInfo, Arc<Meal>)>> {
-        let asked = self.get("meal").unwrap_or_else(|| if self.tr { "tr-ozek" } else { "en-rwwad" }.into());
+        let asked = self.get("meal").or_else(|| self.host.borrow().config("meal")).unwrap_or_else(|| if self.tr { "tr-ozek" } else { "en-rwwad" }.into());
         let shelf = data::meals();
         let mut out: Vec<(MealInfo, Arc<Meal>)> = vec![];
         for a in asked.split(',').map(|a| a.trim().to_lowercase()).filter(|a| !a.is_empty() && a != "none" && a != "yok") {

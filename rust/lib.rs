@@ -19,25 +19,29 @@ mod cli;
 pub mod data;
 mod engine;
 mod ops;
+mod out;
 mod registry;
 pub mod refs;
 mod render;
+mod serve;
+mod session;
 mod sha256;
 pub mod text;
 
 pub use cli::Output;
 pub use data::{add_meal, quran};
-pub use engine::Error;
+pub use engine::{Error, Host};
 use serde_json::{json, Map, Value};
+use std::cell::RefCell;
 
 /// What the host knows and the engine cannot: the time, and a random number.
-const HOST: [&str; 2] = ["now", "entropy"];
+pub(crate) const HOST: [&str; 2] = ["now", "entropy"];
 
-fn execute(cmd: &'static engine::Command, params: &Map<String, Value>, tr: bool) -> engine::Result {
-    let q = engine::Q { cmd, params, tr };
+fn execute(cmd: &'static engine::Command, params: &Map<String, Value>, tr: bool, host: &RefCell<Host>) -> engine::Result {
+    let q = engine::Q { cmd, params, tr, host };
     let mut known = cmd.args.split(' ').map(|a| a.trim_end_matches("...").trim_end_matches('?')).chain(cmd.options.split(' '));
     for k in params.keys() {
-        if !HOST.contains(&k.as_str()) && !known.clone().any(|n| n == k) {
+        if !HOST.contains(&k.as_str()) && !out::SHAPE.contains(&k.as_str()) && k != "limit" && !known.clone().any(|n| n == k) {
             let list = known.by_ref().filter(|n| !n.is_empty()).collect::<Vec<_>>().join(", ");
             if list.is_empty() {
                 return q.err("option", format!("{} {} takes no options, \"{k}\" does not fit.", cmd.group, cmd.name), format!("{} {} seçenek almaz, \"{k}\" buraya uymuyor.", cmd.group, cmd.name));
@@ -45,13 +49,40 @@ fn execute(cmd: &'static engine::Command, params: &Map<String, Value>, tr: bool)
             return q.err("option", format!("{} {} does not take \"{k}\". It takes: {list}", cmd.group, cmd.name), format!("{} {} \"{k}\" almaz. Aldıkları: {list}", cmd.group, cmd.name));
         }
     }
-    (cmd.run)(&q)
+    let own_limit = cmd.options.split(' ').any(|o| o == "limit");
+    if !own_limit && params.contains_key("limit") {
+        // every list can be cut, also where the command itself has no limit
+        let limit = q.num("limit")?;
+        return out::shape(&q, (cmd.run)(&q)?, limit);
+    }
+    let narrowed = ["where", "sort"].iter().any(|k| q.get(k).is_some());
+    if narrowed && own_limit {
+        // the limit must not cut before the rows are chosen
+        let limit = q.num("limit")?;
+        let mut all = params.clone();
+        all.insert("limit".into(), json!(0));
+        let v = (cmd.run)(&engine::Q { cmd, params: &all, tr, host })?;
+        return out::shape(&q, v, limit);
+    }
+    out::shape(&q, (cmd.run)(&q)?, None)
 }
 
 /// Runs a command by name, `"search.text"`, with its arguments and options as a JSON object.
 /// `lang` (`"tr"` or `"en"`) chooses the language of names and messages. The key `""` stands for
 /// the first argument, whatever its name.
 pub fn run(name: &str, params: &Value) -> Result<Value, Error> {
+    run_with(name, params, &mut Host::default())
+}
+
+/// `run` for commands that keep records or ask something of the program around them, see [`Host`].
+pub fn run_with(name: &str, params: &Value, host: &mut Host) -> Result<Value, Error> {
+    let cell = RefCell::new(std::mem::take(host));
+    let answer = named(name, params, &cell);
+    *host = cell.into_inner();
+    answer
+}
+
+fn named(name: &str, params: &Value, host: &RefCell<Host>) -> Result<Value, Error> {
     let mut p = params.as_object().cloned().unwrap_or_default();
     let tr = p.remove("lang").is_some_and(|l| l == "tr");
     let (g, n) = name.split_once('.').unwrap_or((name, ""));
@@ -62,7 +93,7 @@ pub fn run(name: &str, params: &Value) -> Result<Value, Error> {
                 let first = c.args.split(' ').next().unwrap_or("").trim_end_matches("...").trim_end_matches('?');
                 p.insert(first.to_string(), v);
             }
-            execute(c, &p, tr)
+            execute(c, &p, tr, host)
         }
         None => Err(Error { code: "command", message: format!("No command \"{name}\"."), meal: None }),
     }
@@ -70,7 +101,49 @@ pub fn run(name: &str, params: &Value) -> Result<Value, Error> {
 
 /// The command line as a function: the text to print and the exit code.
 pub fn cli(args: &[String], lang: &str, color: bool) -> Output {
-    cli::run(args, lang, color, &Map::new())
+    cli::run(args, lang, color, &Map::new(), &mut Host::default())
+}
+
+/// `cli` for a program that keeps the reader's records and carries out what is asked of it.
+pub fn cli_with(args: &[String], lang: &str, color: bool, host: &mut Host) -> Output {
+    cli::run(args, lang, color, &Map::new(), host)
+}
+
+/// Goes on with a conversation: `session` from [`Host::ask`] and the line the reader typed.
+pub fn reply(session: &Value, line: Option<&str>, lang: &str, color: bool, host: &mut Host) -> Output {
+    cli::reply(session, line, lang, color, &Map::new(), host)
+}
+
+/// One request to the server started by `serve http`: `{"status", "type", "body"}`, or `{"meal"}` when a translation must be loaded first.
+pub fn http(target: &str) -> Value {
+    serve::request(target, &Map::new())
+}
+
+/// One line to the server started by `serve mcp`: `{"line"}`, or `{"meal"}`.
+pub fn mcp(line: &str) -> Value {
+    serve::mcp_line(line, &Map::new())
+}
+
+fn host_of(r: &Value) -> Host {
+    let s = |k: &str| r[k].as_str().map(String::from);
+    let state = r["state"].is_object().then(|| r["state"].clone());
+    if let Some(s) = &state {
+        s["meals"].as_array().into_iter().flatten().for_each(data::register);
+    }
+    Host { os: s("os").unwrap_or_default(), home: s("home").unwrap_or_default(), width: r["width"].as_u64().unwrap_or(0) as usize, state, stdin: s("stdin"), fetched: s("fetched"), ..Host::default() }
+}
+/// What the host has to do, beside the answer.
+fn tasks(mut v: Value, h: Host) -> String {
+    let o = v.as_object_mut().unwrap();
+    if h.changed {
+        o.insert("save".into(), h.state.unwrap_or_default());
+    }
+    for (k, x) in [("write", json!(h.write)), ("run", json!(h.run)), ("feed", json!(h.feed)), ("fetch", json!(h.fetch)), ("ask", json!(h.ask)), ("serve", json!(h.serve))] {
+        if !x.is_null() && x != json!([]) {
+            o.insert(k.into(), x);
+        }
+    }
+    v.to_string()
 }
 
 /// One JSON request, one JSON answer; the door for other languages.
@@ -84,11 +157,21 @@ pub fn call(request: &str) -> String {
     let host: Map<String, Value> = HOST.iter().filter_map(|k| Some((k.to_string(), r.get(*k)?.clone()))).collect();
     if let Some(args) = r["cli"].as_array() {
         let args: Vec<String> = args.iter().filter_map(|a| a.as_str().map(String::from)).collect();
-        let o = cli::run(&args, r["lang"].as_str().unwrap_or("en"), r["color"] == true, &host);
+        let (lang, color, mut h) = (r["lang"].as_str().unwrap_or("en"), r["color"] == true, host_of(&r));
+        let o = match r["session"].is_object() {
+            true => cli::reply(&r["session"], r["reply"].as_str(), lang, color, &host, &mut h),
+            false => cli::run(&args, lang, color, &host, &mut h),
+        };
         if let Some(m) = o.meal {
             return json!({ "error": { "code": "meal_not_loaded", "message": o.text, "meal": m } }).to_string();
         }
-        return json!({ "ok": { "code": o.code, "text": o.text } }).to_string();
+        return tasks(json!({ "ok": { "code": o.code, "text": o.text } }), h);
+    }
+    if let Some(t) = r["http"].as_str() {
+        return json!({ "ok": serve::request(t, &host) }).to_string();
+    }
+    if let Some(l) = r["mcp"].as_str() {
+        return json!({ "ok": serve::mcp_line(l, &host) }).to_string();
     }
     if let Some(m) = r.get("add_meal") {
         return match add_meal(m) {
@@ -98,8 +181,9 @@ pub fn call(request: &str) -> String {
     }
     let mut with = r["with"].as_object().cloned().unwrap_or_default();
     with.extend(host);
-    match run(r["run"].as_str().unwrap_or(""), &Value::Object(with)) {
-        Ok(v) => json!({ "ok": v }).to_string(),
+    let mut h = host_of(&r);
+    match run_with(r["run"].as_str().unwrap_or(""), &Value::Object(with), &mut h) {
+        Ok(v) => tasks(json!({ "ok": v }), h),
         Err(e) => json!({ "error": { "code": e.code, "message": e.message, "meal": e.meal } }).to_string(),
     }
 }
