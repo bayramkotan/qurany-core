@@ -20,6 +20,7 @@ pub mod data;
 mod engine;
 mod ops;
 mod out;
+pub mod packs;
 mod registry;
 pub mod refs;
 mod render;
@@ -29,7 +30,7 @@ mod sha256;
 pub mod text;
 
 pub use cli::Output;
-pub use data::{add_meal, quran};
+pub use data::quran;
 pub use engine::{Error, Host};
 use serde_json::{json, Map, Value};
 use std::cell::RefCell;
@@ -146,6 +147,12 @@ fn tasks(mut v: Value, h: Host) -> String {
     v.to_string()
 }
 
+/// Adds a translation of one's own: `id`, `lang`, `name` and `text`, 6236 strings in mushaf order.
+/// The files the host keeps for roots and other readings go in by the same door.
+pub fn add_meal(m: &Value) -> Result<(), String> {
+    packs::open(m).unwrap_or_else(|| data::add_meal(m))
+}
+
 /// One JSON request, one JSON answer; the door for other languages.
 /// `{"run": "ayah.show", "with": {"ref": "1"}}`, `{"cli": ["2:255"], "lang": "tr", "color": false}` or `{"add_meal": {...}}`.
 /// The answer is `{"ok": ...}` or `{"error": {"code", "message"}}`.
@@ -185,6 +192,33 @@ pub fn call(request: &str) -> String {
     match run_with(r["run"].as_str().unwrap_or(""), &Value::Object(with), &mut h) {
         Ok(v) => tasks(json!({ "ok": v }), h),
         Err(e) => json!({ "error": { "code": e.code, "message": e.message, "meal": e.meal } }).to_string(),
+    }
+}
+
+/// The door for C, Dart, Swift, Kotlin ...: see `include/qurany.h`.
+#[cfg(not(target_arch = "wasm32"))]
+mod c {
+    use std::ffi::{c_char, CStr, CString};
+
+    /// Takes one JSON request, returns the JSON answer. Give the answer back with `qurany_free`.
+    ///
+    /// # Safety
+    /// `request` must be a text that ends with a zero byte, or null.
+    #[no_mangle]
+    pub unsafe extern "C" fn qurany_call(request: *const c_char) -> *mut c_char {
+        let request = if request.is_null() { String::new() } else { CStr::from_ptr(request).to_string_lossy().into_owned() };
+        // a panic must not cross into C
+        let answer = std::panic::catch_unwind(|| crate::call(&request)).unwrap_or_else(|_| r#"{"error":{"code":"internal","message":"internal error"}}"#.into());
+        CString::new(answer).map_or(std::ptr::null_mut(), CString::into_raw)
+    }
+
+    /// # Safety
+    /// `answer` must come from `qurany_call` and be freed once.
+    #[no_mangle]
+    pub unsafe extern "C" fn qurany_free(answer: *mut c_char) {
+        if !answer.is_null() {
+            drop(CString::from_raw(answer));
+        }
     }
 }
 

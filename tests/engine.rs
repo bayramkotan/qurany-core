@@ -166,6 +166,30 @@ fn own_translation() {
     assert_eq!(serde_json::from_str::<Value>(&call("{")).unwrap()["error"]["code"], "json");
 }
 
+/// Stand-ins for what is fetched: a few roots found by their letters, and Hafs with one word changed
+/// and al-Fatiha numbered as in the mushafs of Warsh.
+fn packs() {
+    static MADE: std::sync::OnceLock<[Value; 2]> = std::sync::OnceLock::new();
+    for made in MADE.get_or_init(|| {
+        let known = ["رحم", "صبر", "علم", "غفر", "ربب", "صلو", "عمل", "رجم", "هزل"];
+        let words: Vec<Vec<Value>> = quran().ayahs.iter().map(|a| a.words.iter().map(|w| {
+            let f = qurany::text::fold(&w.clean);
+            let found = known.iter().position(|r| f.contains(r) || (*r == "ربب" && f == "ربك") || (*r == "صلو" && f == "والصلاه"));
+            found.map_or(json!(0), |r| json!([r, r, u8::from(f.starts_with('ي')) * 2, 1]))
+        }).collect()).collect();
+        let roots = json!({ "kind": "roots", "id": "roots", "roots": known, "lemmas": known, "words": words });
+        let ayahs: Vec<Value> = quran().ayahs.iter().enumerate().skip(1).map(|(i, a)| match i {
+            1..=6 => json!([1, i, a.text.replace("مَٰلِكِ", "مَلِكِ"), if i == 1 { vec![0, 1] } else { vec![i] }]),
+            _ => json!([a.surah, a.number, a.text, [i]]),
+        }).collect();
+        [roots, json!({ "kind": "reading", "id": "reading.warsh", "ayahs": ayahs })]
+    }) {
+        qurany::add_meal(made).unwrap();
+    }
+}
+/// One of the commands removes them again, so the tests that need them take turns.
+static TURN: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 /// A reader who has used every group already.
 fn reader() -> Host {
     let mut h = Host { os: "linux".into(), home: "/home/reader".into(), state: Some(json!({ "v": 1 })), ..Host::default() };
@@ -175,12 +199,15 @@ fn reader() -> Host {
     }
     let text: Vec<String> = (0..6236).map(|i| format!("satır {i}")).collect();
     qurany::add_meal(&json!({ "id": "my-own", "lang": "x", "name": "Mine", "text": text })).unwrap();
+    packs();
+    h.state.as_mut().unwrap()["packs"] = json!([{ "id": "roots" }, { "id": "reading.warsh" }]);
     h.state.as_mut().unwrap()["meals"] = json!([{ "id": "my-own", "lang": "x", "name": "Mine" }]);
     h
 }
 
 #[test]
 fn every_command_answers_in_both_languages() {
+    let _mine = TURN.lock();
     let list = ok("info.commands", json!({}));
     let commands = list["commands"].as_array().unwrap();
     assert!(commands.len() > 450);
@@ -195,6 +222,9 @@ fn every_command_answers_in_both_languages() {
             let ask = |line: &str| {
                 let mut h = Host { stdin: Some(lines.clone()), ..start.clone() };
                 let o = cli_with(&words(line), lang, false, &mut h);
+                if name.ends_with("remove") {
+                    packs();
+                }
                 (o, h)
             };
             let (v, h) = ask(&example);
@@ -210,6 +240,76 @@ fn every_command_answers_in_both_languages() {
         }
     }
     assert!(wrong.is_empty(), "{} wrong:\n{}", wrong.len(), wrong.join("\n"));
+}
+
+#[test]
+fn roots() {
+    let _mine = TURN.lock();
+    packs();
+    let v = ok("root.info", json!({ "root": "ر ح م", "in": "1" }));
+    assert_eq!((&v["times"], &v["ayahs"], &v["root"]), (&json!(2), &json!(2), &json!("ر ح م")));
+    // a word leads to its root
+    assert_eq!(ok("root.info", json!({ "root": "الرَّحْمَٰنِ" }))["root"], "ر ح م");
+    let v = ok("root.show", json!({ "root": "رحم", "in": "1" }));
+    assert_eq!((refs(&v), v["ayahs"][0]["hits"].as_array().unwrap().len()), (vec!["1:1".to_string(), "1:3".into()], 1));
+    assert!(refs(&ok("root.together", json!({ "roots": "صبر, صلو" }))).contains(&"2:45".to_string()));
+    assert_eq!(ok("root.with", json!({ "letters": "ر.م" }))["total"], 2);
+    for (name, with, code) in [("root.info", json!({ "root": "rahma" }), "arabic"), ("root.info", json!({ "root": "ققققق" }), "root"), ("root.compare", json!({ "roots": "رحم" }), "root")] {
+        assert_eq!(run(name, &with).unwrap_err().code, code, "{name}");
+    }
+}
+
+#[test]
+fn readings() {
+    let _mine = TURN.lock();
+    packs();
+    let v = ok("reading.diff", json!({ "ref": "1-3", "reading": "warsh" }));
+    assert_eq!((&v["total"], &v["rows"][0]["ref"], &v["rows"][0]["text_there"]), (&json!(1), &json!("1:4"), &json!("مَلِكِ")));
+    let v = ok("reading.show", json!({ "ref": "1:1-2", "reading": "warsh" }));
+    assert_eq!((refs(&v), &v["ayahs"][0]["note"]), (vec!["1:1".to_string()], &json!("In the numbering of Hafs: 1:1, 1:2")));
+    assert_eq!(ok("reading.number", json!({ "ref": "1:4", "reading": "Verş" }))["rows"][0]["warsh"], "1:3");
+    assert_eq!(ok("reading.numbers", json!({ "reading": "warsh" }))["rows"], json!([{ "surah": 1, "name": "Al-Faatiha", "hafs": 7, "warsh": 6 }]));
+    // what is missing is named, so that the host can load it or say how to fetch it
+    let e = run("reading.show", &json!({ "ref": "1", "reading": "susi" })).unwrap_err();
+    assert!(e.code == "meal_not_loaded" && e.meal.as_deref() == Some("reading.susi") && e.message.contains("qn reading get susi"));
+    assert!(qurany::add_meal(&json!({ "kind": "reading", "id": "reading.duri", "ayahs": [[1, 1, "x", [0]]] })).is_err());
+    assert_eq!(qurany::http("/reading/show/1?reading=susi")["status"], 400);
+}
+
+#[test]
+fn a_file_is_fetched_checked_and_kept() {
+    let mut h = Host { state: Some(json!({ "v": 1 })), ..Host::default() };
+    assert_eq!(cli_with(&words("reading get susi"), "en", false, &mut h).code, 0);
+    assert!(h.fetch.as_ref().unwrap().ends_with("quranpedia/susi.json") && !h.changed);
+    let mut h = Host { fetched: Some("something else".into()), fetch: None, ..h };
+    let o = cli_with(&words("reading get susi"), "en", false, &mut h);
+    assert!(o.code == 1 && !h.changed && h.write.is_empty(), "{}", o.text);
+    // names of these files are not free for translations
+    let line = format!("meal add roots '{}'", vec!["x"; 6236].join("\n"));
+    assert!(cli_with(&words(&line), "en", false, &mut h).text.contains("taken"));
+    let mut h = Host { state: Some(json!({ "v": 1, "packs": [{ "id": "reading.qalun" }] })), ..Host::default() };
+    assert_eq!(cli_with(&words("reading remove qalun"), "en", false, &mut h).code, 0);
+    assert_eq!((h.write, h.state.unwrap()["packs"].clone()), (vec![("~qurany/meals/reading.qalun.json".to_string(), String::new())], json!([])));
+}
+
+/// The published files themselves, when `QURANY_SOURCES` names a folder with them.
+#[test]
+fn published_files_fit_the_text() {
+    let Some(dir) = std::env::var_os("QURANY_SOURCES").map(std::path::PathBuf::from) else { return };
+    let read = |url: &str| std::fs::read_to_string(dir.join(url.rsplit('/').next().unwrap())).unwrap();
+    let v = qurany::packs::shape_roots(&read(qurany::packs::ROOTS.url)).unwrap();
+    let id = |r: &str| v["roots"].as_array().unwrap().iter().position(|x| x == r).unwrap();
+    let count = |r: &str| v["words"].as_array().unwrap().iter().flat_map(|a| a.as_array().unwrap()).filter(|w| w[0] == json!(id(r))).count();
+    // the numbers corpus.quran.com gives
+    assert_eq!((v["roots"].as_array().unwrap().len(), count("رحم"), count("علم"), count("صبر")), (1651, 339, 854, 103));
+    for p in qurany::packs::READINGS {
+        let v = qurany::packs::shape_reading(p.id, &read(p.url)).unwrap();
+        let mut ayahs: Vec<u64> = v["ayahs"].as_array().unwrap().iter().flat_map(|a| a[3].as_array().unwrap()).map(|h| h.as_u64().unwrap()).collect();
+        ayahs.sort_unstable();
+        ayahs.dedup();
+        // nothing of the text is left out; only the basmala of al-Fatiha may be a heading
+        assert!(ayahs.len() >= 6235, "{}: {}", p.id, ayahs.len());
+    }
 }
 
 #[test]
@@ -295,7 +395,7 @@ fn lists_can_be_chosen_sorted_and_cut() {
 
 #[test]
 fn names_dates_and_quotations() {
-    for (name, times) in [("musa", 136), ("isa", 25), ("ibrahim", 69), ("yusuf", 27), ("adem", 25), ("nuh", 43)] {
+    for (name, times) in [("musa", 136), ("isa", 25), ("ibrahim", 69), ("yusuf", 27), ("adem", 25), ("nuh", 43), ("yahya", 5), ("zekeriyya", 7), ("harun", 20), ("süleyman", 17), ("davud", 16), ("meryem", 34), ("firavun", 74), ("sebe", 2), ("hıristiyanlar", 14)] {
         assert_eq!(ok("name.info", json!({ "name": name, "lang": "tr" }))["times"], times, "{name}");
     }
     // vowels count when they are written

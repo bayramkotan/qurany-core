@@ -199,6 +199,9 @@ pub fn info_sources(q: &Q) -> Result {
         json!({ "what": q.say("Arabic text", "Arapça metin"), "source": "Tanzil Project, tanzil.net", "terms": "CC BY 3.0" }),
         json!({ "what": q.say("Tajweed marks", "Tecvid işaretleri"), "source": "github.com/cpfair/quran-tajweed", "terms": "CC BY 4.0" }),
         json!({ "what": q.say("Rukus, manzils", "Rükû ve menziller"), "source": "github.com/quran-center/quran-meta", "terms": "MIT" }),
+        json!({ "what": q.say("Roots (fetched on request)", "Kökler (istenince indirilir)"), "source": "Quranic Arabic Corpus 0.4, Kais Dukes, corpus.quran.com", "terms": "GNU GPL" }),
+        json!({ "what": q.say("Other readings (fetched on request)", "Diğer kıraatler (istenince indirilir)"), "source": "quranpedia.net", "terms": q.say("free to use, text unchanged", "serbest kullanım, metin değiştirilmeden") }),
+        json!({ "what": q.say("Indo-Pak script (fetched on request)", "Hint-Pakistan yazımı (istenince indirilir)"), "source": "github.com/DigitalKhatt", "terms": "MIT" }),
         json!({ "what": q.say("Recitation links", "Tilavet bağlantıları"), "source": "everyayah.com", "terms": q.say("linked only", "yalnız bağlantı") }),
     ];
     rows.extend(data::meals().iter().map(|m| json!({ "what": m.id, "source": format!("{}{}{}", m.source, if m.publisher.is_empty() { "" } else { ", " }, m.publisher), "terms": if m.version.is_empty() { q.say("public domain", "kamu malı") } else { format!("v{}, {}", m.version, q.say("unchanged, with credit", "değiştirilmeden, kaynak gösterilerek")) } })));

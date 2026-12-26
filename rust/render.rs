@@ -36,7 +36,9 @@ const LABELS: &[(&str, &str)] = &[
     ("sun_letter", "şemsî"), ("surah_without_it", "besmelesiz sure"), ("system", "sistem"), ("tanzil", "Tanzil"), ("time", "süre"), ("today", "bugün"), ("try", "dene"), ("value", "değer"),
     ("value_of_name", "adın değeri"), ("value_of_text", "metnin değeri"), ("vowel_marks", "hareke"), ("weekday", "gün adı"), ("weeks", "hafta"), ("where", "nerede"), ("whole", "tamamı"),
     ("within_ayahs", "ayet içinde"), ("words_a_minute", "dakikada kelime"), ("words_first", "ilkinde kelime"), ("words_second", "ikincisinde kelime"), ("write", "yaz"),
-    ("written", "yazılışı"), ("port", "port"), ("address", "adres"), ("file", "dosya"),
+    ("written", "yazılışı"), ("root", "kök"), ("roots", "kökler"), ("lemma", "sözlük biçimi"), ("nouns", "isim"), ("verbs", "fiil"), ("different_forms", "farklı kelime biçimi"), ("past", "geçmiş zaman"),
+    ("present", "şimdiki zaman"), ("in_first", "ilkinde"), ("in_second", "ikincisinde"), ("reading", "kıraat"), ("readings", "kıraatler"), ("hafs", "Hafs"), ("text_there", "o kıraatte"),
+    ("ayahs_of_hafs", "Hafs'ta ayet"), ("joined", "birleşen ayet"), ("divided", "bölünen ayet"), ("port", "port"), ("address", "adres"), ("file", "dosya"),
 ];
 
 impl Look {
@@ -142,7 +144,7 @@ impl Look {
         if let Some(n) = r["likeness"].as_u64() {
             head += &format!("  %{n}");
         }
-        if let Some(m) = r["meal"].as_str() {
+        if let Some(m) = r["meal"].as_str().or(r["reading"].as_str()) {
             head += &format!("  {m}");
         }
         let mut out = vec![self.head(head.trim())];

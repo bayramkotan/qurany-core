@@ -5,7 +5,7 @@ use super::tools::{sources, urls};
 use super::{date, read};
 use crate::data::{self, quran, tajweed, AYAHS};
 use crate::engine::{Result, Q};
-use crate::{refs, text};
+use crate::{packs, refs, text};
 use serde_json::{json, Value};
 
 // ---- khatm
@@ -240,11 +240,22 @@ fn play(q: &Q, urls: Vec<String>) -> Result {
     if let [one] = &urls[..] {
         tries.push(words(&["ffplay", "-nodisp", "-autoexit", "-loglevel", "error", one]));
         tries.extend(openers(&q.host.borrow().os, one));
+    } else {
+        // no player installed: what the system brings along, one file after the other
+        match q.host.borrow().os.as_str() {
+            "windows" => {
+                let list = urls.iter().map(|u| format!("'{}'", u.replace('\'', "''"))).collect::<Vec<_>>().join(",");
+                let script = format!("$ProgressPreference='SilentlyContinue'; Add-Type -AssemblyName PresentationCore; $f=Join-Path $env:TEMP 'qurany-play.mp3'; foreach($u in @({list})) {{ Invoke-WebRequest -UseBasicParsing $u -OutFile $f; $p=New-Object System.Windows.Media.MediaPlayer; $p.Open([uri]$f); $n=0; while(-not $p.NaturalDuration.HasTimeSpan -and $n -lt 50) {{ Start-Sleep -Milliseconds 100; $n++ }}; if($p.NaturalDuration.HasTimeSpan) {{ $p.Play(); Start-Sleep -Milliseconds ($p.NaturalDuration.TimeSpan.TotalMilliseconds + 200) }}; $p.Close() }}; Remove-Item $f");
+                tries.push(words(&["powershell", "-NoProfile", "-STA", "-Command", &script]));
+            }
+            "macos" => tries.push(words(&["sh", "-c", "d=$(mktemp -d); for u; do curl -fsSL -o \"$d/a.mp3\" \"$u\" && afplay \"$d/a.mp3\"; done; rm -r \"$d\"", "qn"]).into_iter().chain(urls.clone()).collect()),
+            _ => {}
+        }
     }
     run(q, tries);
     done(q, &format!("Playing {} ayahs. If nothing is heard, install mpv.", urls.len()), &format!("{} ayet çalınıyor. Ses gelmezse mpv kur.", urls.len()))
 }
-fn done(q: &Q, en: &str, tr: &str) -> Result {
+pub(super) fn done(q: &Q, en: &str, tr: &str) -> Result {
     Ok(json!({ "note": q.say(en, tr) }))
 }
 pub fn audio_play(q: &Q) -> Result {
@@ -297,8 +308,52 @@ pub fn ref_open(q: &Q) -> Result {
 pub fn catalog() -> Vec<Value> {
     serde_json::from_str(include_str!("../../data/catalog.json")).unwrap()
 }
-/// The commit of risan/quran-json the checksums belong to.
-const SHELF: &str = "https://raw.githubusercontent.com/risan/quran-json/73a9326e1a6439e533addb042a4238afe68376c6/data/quranenc";
+/// A published file. `None` the first time: the host fetches it and asks the same again.
+pub(super) fn bring(q: &Q, url: &str, sha256: &str) -> Result<Option<String>> {
+    q.state()?;
+    let mut h = q.host.borrow_mut();
+    let Some(got) = h.fetched.take() else {
+        h.fetch = Some(url.to_string());
+        return Ok(None);
+    };
+    if crate::sha256::hex(got.as_bytes()) != sha256 {
+        return q.err("changed", "The file did not arrive as expected; nothing was kept.", "Dosya beklendiği gibi gelmedi, hiçbir şey kaydedilmedi.");
+    }
+    Ok(Some(got))
+}
+/// Is this pack among those the reader fetched, or handed over by the program around the engine?
+pub(super) fn has(q: &Q, name: &str) -> Result<bool> {
+    let open = if name == packs::ROOTS.id { packs::roots().is_some() } else { name.strip_prefix("reading.").is_some_and(|id| packs::open_reading(id).is_some()) };
+    Ok(open || q.state()?["packs"].as_array().into_iter().flatten().any(|p| p["id"] == json!(name)))
+}
+/// Keeps a pack beside the translations, and notes in the records that it is there.
+pub(super) fn keep(q: &Q, whole: &Value, info: Value) -> Result<()> {
+    packs::open(whole).unwrap_or(Err("no kind".into())).or_else(|e| q.err("pack", &e, &e))?;
+    let mut s = q.state()?;
+    if !s["packs"].is_array() {
+        s["packs"] = json!([]);
+    }
+    let v = s["packs"].as_array_mut().unwrap();
+    v.retain(|p| p["id"] != info["id"]);
+    let path = format!("~qurany/meals/{}.json", info["id"].as_str().unwrap_or(""));
+    v.push(info);
+    q.host.borrow_mut().write.push((path, whole.to_string()));
+    q.keep(s);
+    Ok(())
+}
+pub(super) fn forget(q: &Q, name: &str, again: &str) -> Result {
+    let mut s = q.state()?;
+    let v = s["packs"].as_array().cloned().unwrap_or_default();
+    let left: Vec<Value> = v.iter().filter(|p| p["id"] != json!(name)).cloned().collect();
+    if left.len() == v.len() {
+        return q.err("pack", "It is not here, so there is nothing to remove.", "Zaten burada yok, kaldırılacak bir şey de yok.");
+    }
+    s["packs"] = json!(left);
+    packs::close(name);
+    q.host.borrow_mut().write.push((format!("~qurany/meals/{name}.json"), String::new()));
+    q.keep(s);
+    done(q, &format!("Removed. To have it again: qn {again}"), &format!("Kaldırıldı. Yeniden almak için: qn {again}"))
+}
 
 pub fn meal_available(q: &Q) -> Result {
     let lang = q.get("language").map(|l| l.to_lowercase());
@@ -309,6 +364,9 @@ pub fn meal_available(q: &Q) -> Result {
 fn keep_meal(q: &Q, info: Value, text: Vec<String>, notes: Value) -> Result {
     let mut s = q.state()?;
     let id = info["id"].as_str().unwrap_or("").to_string();
+    if packs::is_reserved(&id) {
+        return q.err("meal", format!("The name \"{id}\" is taken. Choose another."), format!("\"{id}\" adı kullanılıyor. Başka bir ad seç."));
+    }
     let mut whole = info.clone();
     whole["text"] = json!(text);
     whole["notes"] = notes;
@@ -333,13 +391,10 @@ pub fn meal_get(q: &Q) -> Result {
         }
         return q.err("meal", format!("No translation \"{id}\". All: qn meal available"), format!("\"{id}\" diye bir meal yok. Hepsi: qn meal available"));
     };
-    let Some(got) = q.host.borrow_mut().fetched.take() else {
-        q.host.borrow_mut().fetch = Some(format!("{SHELF}/{}.json", m["file"].as_str().unwrap()));
-        return done(q, "Fetching …", "İndiriliyor …");
-    };
-    if json!(crate::sha256::hex(got.as_bytes())) != m["sha256"] {
-        return q.err("meal", "The file did not arrive as expected; nothing was kept.", "Dosya beklendiği gibi gelmedi, hiçbir şey kaydedilmedi.");
-    }
+    // most lie in quranenc/, those of the public domain name their folder
+    let file = m["file"].as_str().unwrap();
+    let url = format!("{}{}{file}.json", packs::SHELF, if file.contains('/') { "" } else { "quranenc/" });
+    let Some(got) = bring(q, &url, m["sha256"].as_str().unwrap())? else { return done(q, "Fetching …", "İndiriliyor …") };
     let v: Value = serde_json::from_str(&got).unwrap_or_default();
     let (mut text, mut notes) = (vec![], json!({}));
     for s in 1..=114 {

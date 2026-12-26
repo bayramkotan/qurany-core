@@ -8,5 +8,7 @@ pub mod own;
 pub mod plan;
 pub mod quote;
 pub mod read;
+pub mod readings;
+pub mod roots;
 pub mod seek;
 pub mod tools;

@@ -65,6 +65,20 @@ def test_records_are_shared():
     assert "y-mine" not in qn("meal", "own").stdout
 
 
+def test_fetched_files_are_opened_when_needed(tmp_path):
+    with pytest.raises(qurany.QuranyError, match="qn reading get susi"):
+        qurany.reading.show("1", reading="susi")
+    whole = qurany.ayah.show("all", meal="none")["ayahs"]
+    (tmp_path / "meals").mkdir()
+    (tmp_path / "meals" / "reading.susi.json").write_text(json.dumps({"kind": "reading", "id": "reading.susi", "ayahs": [[a["surah"], a["ayah"], a["text"], [i]] for i, a in enumerate(whole)]}), "utf-8")
+    assert "112:4  susi" in qn("reading", "show", "112", "--reading", "susi").stdout
+    ask = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "run", "arguments": {"command": "reading.show", "with": {"ref": "112", "reading": "susi"}}}}
+    assert json.loads(qn("serve", "mcp", input=json.dumps(ask)).stdout)["result"]["isError"] is False
+    # one that is not there is an answer too, not silence
+    ask["params"]["arguments"]["with"]["reading"] = "duri"
+    assert "qn reading get duri" in json.loads(qn("serve", "mcp", input=json.dumps(ask)).stdout)["result"]["content"][0]["text"]
+
+
 def test_broken_records_are_left_alone(tmp_path):
     (tmp_path / "state.json").write_text("{oops")
     answer = qn("bookmark", "add", "1:1")

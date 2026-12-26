@@ -178,10 +178,24 @@ fn answer_mcp(desk: &Desk) -> ! {
     std::process::exit(0);
 }
 
+/// The language of the Windows interface; there LANG is seldom set.
+#[cfg(windows)]
+fn turkish_windows() -> bool {
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetUserDefaultUILanguage() -> u16;
+    }
+    unsafe { GetUserDefaultUILanguage() & 0x3ff == 0x1f }
+}
+#[cfg(not(windows))]
+fn turkish_windows() -> bool {
+    false
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let turkish = ["LC_ALL", "LC_MESSAGES", "LANG"].iter().filter_map(|k| std::env::var(k).ok()).find(|v| !v.is_empty());
-    let lang = if turkish.is_some_and(|v| v.to_lowercase().starts_with("tr")) { "tr" } else { "en" };
+    let named = ["LC_ALL", "LC_MESSAGES", "LANG"].iter().filter_map(|k| std::env::var(k).ok()).find(|v| !v.is_empty());
+    let lang = if named.map_or_else(turkish_windows, |v| v.to_lowercase().starts_with("tr")) { "tr" } else { "en" };
     let color = std::io::stdout().is_terminal() && std::env::var_os("NO_COLOR").is_none();
     let stdin = args.iter().any(|a| a == "-").then(|| {
         let mut b = vec![];

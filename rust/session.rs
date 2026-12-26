@@ -89,7 +89,9 @@ fn page(q: &Q, d: &Value, line: &str) -> Result {
 
 // ---- the quiz
 
-const KINDS: [&str; 14] = ["next", "surah", "missing", "meal", "juz", "previous", "tajweed", "page", "place", "count", "first", "name", "order", "mixed"];
+/// Those after `mixed` need something fetched and are only asked by name.
+const KINDS: [&str; 15] = ["next", "surah", "missing", "meal", "juz", "previous", "tajweed", "page", "place", "count", "first", "name", "order", "mixed", "root"];
+const MIXED: usize = 13;
 
 pub fn quiz_play(q: &Q) -> Result {
     let kind = q.get("kind").unwrap_or_else(|| "mixed".into()).to_lowercase();
@@ -102,7 +104,7 @@ pub fn quiz_play(q: &Q) -> Result {
 fn question(q: &Q, mut d: Value, note: Option<String>) -> Result {
     let i = d["i"].as_u64().unwrap_or(0) as usize;
     let kind = match d["kind"].as_str() {
-        Some("mixed") | None => KINDS[(d["seed"].as_u64().unwrap_or(0) as usize + i * 5) % (KINDS.len() - 1)],
+        Some("mixed") | None => KINDS[(d["seed"].as_u64().unwrap_or(0) as usize + i * 5) % MIXED],
         Some(k) => KINDS.iter().find(|x| **x == k).copied().unwrap_or("next"),
     };
     let cmd: &'static Command = cli::find("quiz", kind).unwrap();

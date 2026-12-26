@@ -251,6 +251,10 @@ pub fn chart_name(q: &Q) -> Result {
     let (t, v) = names::spread(q, &q.need("name")?)?;
     in_surahs(q, t, v)
 }
+pub fn chart_root(q: &Q) -> Result {
+    let (t, v) = super::roots::spread(q)?;
+    in_surahs(q, t, v)
+}
 pub fn chart_places(q: &Q) -> Result {
     let k = quran();
     chart(q.say("Words revealed in Mecca and Medina", "Mekke ve Medine'de inen kelimeler"), [true, false].iter().map(|&m| (super::read::place(q, m), (0..AYAHS).filter(|&i| k.surah_of(i).meccan == m).map(|i| k.ayahs[i].words.len()).sum())).collect())

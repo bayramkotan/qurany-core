@@ -1,8 +1,9 @@
 name: release
 
 # Tag push (vX.Y.Z): the run is named after the tagged commit's title, e.g. "v0.0.1: ...".
-# Manual run, to publish a tag again: "vX.Y.Z: manual publish".
-run-name: "${{ github.event_name == 'workflow_dispatch' && format('v{0}: manual publish', inputs.version) || '' }}"
+# Manual run, to publish a tag again: "vX.Y.Z: manual publish"; to try a published version
+# on a Mac: "vX.Y.Z: macOS check".
+run-name: "${{ github.event_name == 'workflow_dispatch' && format('v{0}: {1}', inputs.version, inputs.mac_check && 'macOS check' || 'manual publish') || '' }}"
 
 on:
   push:
@@ -12,6 +13,10 @@ on:
       version:
         description: "Version to publish (without v), e.g. 0.0.1"
         required: true
+      mac_check:
+        description: "Publish nothing, only run the published files on a Mac"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -21,8 +26,35 @@ env:
   REF: ${{ github.event_name == 'workflow_dispatch' && format('refs/tags/v{0}', inputs.version) || github.ref }}
 
 jobs:
+  mac:
+    if: github.repository == 'bayramkotan/qurany-core' && inputs.mac_check
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.REF }}
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Programs from the GitHub release
+        run: |
+          V="${VERSION#v}"
+          for arch in arm64 x86_64; do
+            mkdir "$arch"
+            curl -fsSL "https://github.com/bayramkotan/qurany-core/releases/download/v$V/qurany_v${V}_macos-$arch.tar.gz" | tar -xz -C "$arch"
+            codesign --verify --verbose "$arch/qn"
+          done
+          bash tests/smoke.sh "$PWD/arm64/qn" "$V"
+          arch -x86_64 x86_64/qn --version || echo "::warning::no Rosetta here, the Intel program was not tried"
+          cc tests/ffi.c -Iinclude -Larm64/lib -lqurany -o ffi && DYLD_LIBRARY_PATH=arm64/lib ./ffi
+      - name: Python package
+        run: |
+          pip install "qurany==${VERSION#v}"
+          bash tests/smoke.sh "$(which qn)" "${VERSION#v}"
+
   test:
-    if: github.repository == 'bayramkotan/qurany-core'
+    if: github.repository == 'bayramkotan/qurany-core' && !inputs.mac_check
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -44,7 +76,18 @@ jobs:
           grep -q "^version = \"$V\"" pyproject.toml
           grep -q "__version__ = \"$V\"" python/qurany/__init__.py
           grep -q "\"version\": \"$V\"" package.json
+          grep -q "^version: $V$" dart/pubspec.yaml
+      - name: Published roots and readings
+        run: |
+          mkdir sources
+          grep -oE 'https://raw[^"]+/quran-morphology\.txt' rust/packs.rs | xargs curl -fsSL --retry 5 --output-dir sources -O
+          shelf=$(grep -oE 'https://raw[^"]+/data/' rust/packs.rs)
+          for f in $(grep -oE 'shelf!\("[a-z/]+\.json"' rust/packs.rs | cut -d'"' -f2); do
+            curl -fsSL --retry 5 --output-dir sources -O "$shelf$f"
+          done
       - name: Engine
+        env:
+          QURANY_SOURCES: ${{ github.workspace }}/sources
         run: cargo test --locked
       - name: WebAssembly and Node
         run: npm run build && npm test
@@ -52,6 +95,17 @@ jobs:
         run: |
           pip install ".[dev]"
           python -m pytest -q
+      - uses: dart-lang/setup-dart@v1
+      - name: The program, C and Dart
+        run: |
+          cargo build --locked --release --lib --bin qn
+          bash tests/smoke.sh target/release/qn "${VERSION#v}"
+          cc -Wall -Wextra -Werror tests/ffi.c -Iinclude -Ltarget/release -lqurany -o ffi
+          LD_LIBRARY_PATH=target/release ./ffi
+          cd dart
+          dart pub get
+          dart analyze --fatal-infos
+          dart run test/check.dart ../target/release/libqurany.so --fetch
       - uses: actions/upload-artifact@v7
         with:
           name: wasm
@@ -156,14 +210,19 @@ jobs:
             pip install cargo-zigbuild "ziglang==0.17.1"
             build=zigbuild
           fi
-          cargo $build --release --locked --bin qn --target ${{ matrix.target }}
-          mkdir pack && cp LICENSE DATA_SOURCES.md README.md pack/
+          cargo $build --release --locked --lib --bin qn --target ${{ matrix.target }}
+          mkdir -p pack/lib && cp LICENSE DATA_SOURCES.md README.md pack/ && cp include/qurany.h pack/lib/
           name="qurany_v${VERSION#v}_${{ matrix.name }}"
+          out=target/${{ matrix.target }}/release
           if [ "$RUNNER_OS" = Windows ]; then
-            cp target/${{ matrix.target }}/release/qn.exe pack/
+            "$out/qn.exe" text checksum
+            cp "$out/qn.exe" pack/
+            cp "$out/qurany.dll" "$out/qurany.dll.lib" pack/lib/
             (cd pack && 7z a "../$name.zip" . >/dev/null)
           else
-            cp target/${{ matrix.target }}/release/qn pack/
+            cp "$out/qn" pack/
+            cp "$out"/libqurany.{so,dylib} pack/lib/ 2>/dev/null || true
+            test "$(ls pack/lib | wc -l)" -ge 2
             tar -czf "$name.tar.gz" -C pack .
           fi
       - uses: actions/upload-artifact@v7
@@ -171,9 +230,49 @@ jobs:
           name: binary-${{ matrix.name }}
           path: qurany_v*
           if-no-files-found: error
+      # Sessions, records, a download and the clipboard, as on a reader's computer.
+      - name: Try the program on Windows
+        if: runner.os == 'Windows'
+        shell: bash
+        run: bash tests/smoke.sh target/${{ matrix.target }}/release/qn.exe "${VERSION#v}"
+
+  # Libraries for a Flutter app; like the others, missing ones do not stop the release.
+  android:
+    needs: test
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.REF }}
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+      - name: Build with the NDK that is here
+        run: |
+          ndk="$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          build() { # rust target, Android folder, compiler
+            export "CARGO_TARGET_$(echo "$1" | tr 'a-z-' 'A-Z_')_LINKER=$ndk/$3"
+            # newer Android versions use pages of 16 KB
+            cargo rustc --release --locked --lib --crate-type cdylib --target "$1" -- -C link-arg=-Wl,-z,max-page-size=16384
+            mkdir -p "pack/jniLibs/$2"
+            cp "target/$1/release/libqurany.so" "pack/jniLibs/$2/"
+            "$ndk/llvm-nm" -D "pack/jniLibs/$2/libqurany.so" | grep -q ' T qurany_call$'
+          }
+          build aarch64-linux-android arm64-v8a aarch64-linux-android24-clang
+          build armv7-linux-androideabi armeabi-v7a armv7a-linux-androideabi24-clang
+          build x86_64-linux-android x86_64 x86_64-linux-android24-clang
+          cp LICENSE DATA_SOURCES.md include/qurany.h pack/
+          tar -czf "qurany_v${VERSION#v}_android.tar.gz" -C pack .
+      - uses: actions/upload-artifact@v7
+        with:
+          name: binary-android
+          path: qurany_v*
+          if-no-files-found: error
 
   github-release:
-    needs: [test, binaries]
+    needs: [test, binaries, android]
     if: ${{ !cancelled() && needs.test.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:

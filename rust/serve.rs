@@ -66,7 +66,12 @@ pub fn request(target: &str, base: &Map<String, Value>) -> Value {
     }
     match run_with(name.trim_end_matches('.'), &Value::Object(with), &mut Host::default()) {
         Ok(v) => reply(200, v),
-        Err(e) if e.code == "meal_not_loaded" => json!({ "meal": e.meal }),
+        Err(e) if e.code == "meal_not_loaded" => {
+            // the host loads it and asks again; the answer stands when it cannot
+            let mut v = reply(400, json!({ "error": e.code, "message": e.message }));
+            v["meal"] = json!(e.meal);
+            v
+        }
         Err(e) => reply(if e.code == "command" { 404 } else { 400 }, json!({ "error": e.code, "message": e.message })),
     }
 }
@@ -94,7 +99,10 @@ pub fn mcp_line(line: &str, base: &Map<String, Value>) -> Value {
             let a = r["params"]["arguments"].as_object().cloned().unwrap_or_default();
             match tool(r["params"]["name"].as_str().unwrap_or(""), a, base) {
                 Ok(v) => json!({ "content": [{ "type": "text", "text": v.to_string() }], "isError": false }),
-                Err((_, Some(meal))) => return json!({ "meal": meal }),
+                Err((m, Some(meal))) => {
+                    let result = json!({ "content": [{ "type": "text", "text": m }], "isError": true });
+                    return json!({ "meal": meal, "line": json!({ "jsonrpc": "2.0", "id": id, "result": result }).to_string() });
+                }
                 Err((m, None)) => json!({ "content": [{ "type": "text", "text": m }], "isError": true }),
             }
         }

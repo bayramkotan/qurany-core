@@ -1,6 +1,6 @@
 //! Every group, command and option. Help, completion, the CLI and the libraries all read this table.
 use crate::engine::Command;
-use crate::ops::{act, count, date, explore, find, names, own, plan, quote, read, seek, tools};
+use crate::ops::{act, count, date, explore, find, names, own, plan, quote, read, readings, roots, seek, tools};
 use crate::{serve, session};
 
 pub struct Group {
@@ -48,11 +48,13 @@ pub const GROUPS: &[Group] = &[
     g("sajda", "secde", "list", "Ayahs of prostration", "Secde ayetleri"),
     g("search", "ara", "text", "Search translations or the Arabic text", "Mealde ya da Arapça metinde ara"),
     g("word", "kelime", "info", "Words of the Arabic text", "Arapça metnin kelimeleri"),
+    g("root", "kök", "info", "Roots, dictionary forms, verb forms", "Kökler, sözlük biçimleri, fiil bâbları"),
     g("letter", "harf", "info", "Letters of the Arabic text", "Arapça metnin harfleri"),
     g("sign", "hareke", "list", "Vowel and reading signs", "Harekeler ve okuma işaretleri"),
     g("abjad", "ebced", "of", "The number value of letters", "Harflerin sayı değeri"),
     g("name", "isim", "list", "Prophets, places, peoples and other names", "Peygamber, yer, kavim ve başka adlar"),
     g("meal", "tercüme", "list", "Translations", "Mealler"),
+    g("reading", "kıraat", "list", "Other readings beside Hafs, and the Indo-Pak script", "Hafs dışındaki kıraatler ve Hint-Pakistan yazımı"),
     g("tajweed", "tecvid", "show", "Recitation rules, marked in the text", "Tecvid kuralları, metin üzerinde"),
     g("stats", "istatistik", "quran", "Counts and comparisons", "Sayılar ve karşılaştırmalar"),
     g("chart", "grafik", "surahs", "Charts in the terminal", "Terminalde grafikler"),
@@ -108,6 +110,7 @@ pub const OPTIONS: &[Opt] = &[
     o("site", "", true, "quran.com, tanzil or quranenc", "quran.com, tanzil ya da quranenc"),
     o("port", "", true, "port number", "port numarası"),
     o("yes", "y", false, "do not ask again", "tekrar sormadan yap"),
+    o("reading", "", true, "which readings: warsh, qalun, duri, susi, shubah, indopak", "hangi kıraat: warsh, qalun, duri, susi, shubah, indopak"),
     o("where", "w", true, "only rows like: ayahs>100, revealed=Mecca, name~nur", "yalnız şunlar: ayet>100, indiği yer=Mekke, ad~nur"),
     o("sort", "s", true, "order by a column", "bir sütuna göre sırala"),
     o("desc", "", false, "the other way round", "tersten"),
@@ -134,11 +137,11 @@ pub const TURKISH: &[(&str, &str)] = &[
     ("forms", "biçimler"), ("friday", "cuma"), ("fuzzy", "yaklaşık"), ("get", "getir"), ("goal", "hedef"), ("grade", "not"), ("gregorian", "miladi"), ("group", "grup"),
     ("groups", "gruplar"), ("growth", "artış"), ("history", "geçmiş"), ("id", "numara"), ("from-id", "numaradan"), ("import", "yükle"), ("in", "içinde"),
     ("index", "dizin"), ("info", "bilgi"), ("initials", "başharfler"), ("invert", "tersi"), ("joins", "geçişler"), ("kinds", "türler"), ("label", "etiket"),
-    ("languages", "diller"), ("last", "son"), ("later", "sonrakiler"), ("left", "kalan"), ("length", "uzunluk"), ("lengths", "uzunluklar"), ("letters", "harfler"),
+    ("languages", "diller"), ("lemmas", "sözlük"), ("number", "sayısı"), ("numbers", "sayılar"), ("once", "birkez"), ("root", "kök"), ("verbs", "fiiller"), ("last", "son"), ("later", "sonrakiler"), ("left", "kalan"), ("length", "uzunluk"), ("lengths", "uzunluklar"), ("letters", "harfler"),
     ("link", "bağlantı"), ("list", "liste"), ("longest", "uzunlar"), ("mark", "işaretle"), ("marks", "işaretler"), ("meccan", "mekki"), ("medinan", "medeni"),
     ("merge", "birleştir"), ("middle", "orta"), ("minus", "çıkar"), ("missing", "eksik"), ("month", "ay"), ("months", "aylar"), ("name", "ad"), ("names", "adlar"),
     ("near", "yakın"), ("neighbors", "komşular"), ("next", "sonraki"), ("normalize", "düzelt"), ("notes", "dipnotlar"), ("of", "hangi"), ("on", "üzerine"),
-    ("once", "birkez"), ("open", "sayfaaç"), ("openings", "başlangıçlar"), ("options", "seçenekler"), ("order", "sıra"), ("own", "benim"), ("pace", "hız"),
+    ("open", "sayfaaç"), ("openings", "başlangıçlar"), ("options", "seçenekler"), ("order", "sıra"), ("own", "benim"), ("pace", "hız"),
     ("page", "sayfa"), ("pages", "sayfalar"), ("pairs", "ikililer"), ("parse", "çöz"), ("path", "konum"), ("phrases", "ifadeler"), ("place", "yer"), ("places", "yerler"),
     ("plain", "harekesiz"), ("plan", "plan"), ("play", "çal"), ("playlist", "çalmalistesi"), ("prayers", "namazlar"), ("previous", "önceki"), ("progress", "ilerleme"),
     ("ramadan", "ramazan"), ("random", "rastgele"), ("reciters", "okuyucular"), ("records", "rekorlar"), ("refs", "yerleri"), ("regex", "kalıp"), ("remove", "kaldır"),
@@ -367,6 +370,23 @@ commands! {
     "word" "unique" "ref..." "limit" seek::word_unique, "Words found only in a passage", "Yalnız bu bölümde geçenler", "word unique yasin";
     "word" "index" "ref..." "limit" seek::word_index, "Every word with its places", "Her kelime, geçtiği yerlerle", "word index 112";
     "word" "random" "" "in seed" seek::word_random, "A random word", "Rastgele bir kelime", "word random";
+    "root" "info" "root..." "in" roots::info, "How often, where, which words", "Kaç kez, nerede, hangi kelimeler", "root رحم";
+    "root" "show" "root..." "meal in limit" roots::show, "Read the ayahs, the words marked", "Ayetleri oku, kelimeler işaretli", "root show رحم --in 1";
+    "root" "where" "root..." "in limit" roots::wherever, "Every place", "Geçtiği her yer", "root where صبر --limit 20";
+    "root" "lemmas" "root..." "in limit" roots::lemmas, "Its dictionary forms", "Sözlük biçimleri", "root lemmas علم";
+    "root" "forms" "root..." "in limit" roots::forms, "Every way it is written", "Yazıldığı bütün biçimler", "root forms علم --limit 20";
+    "root" "verbs" "root..." "in" roots::verbs, "Verb forms I to X, and tenses", "Fiil bâbları (I-X) ve zamanlar", "root verbs علم";
+    "root" "surahs" "root..." "in" roots::surahs, "Surah by surah", "Sure sure", "root surahs رحم";
+    "root" "of" "ref..." "" roots::of, "The root of every word in a passage", "Bir bölümdeki her kelimenin kökü", "root of 1";
+    "root" "list" "" "in limit" roots::list, "The most frequent roots", "En sık kökler", "root list --in 18";
+    "root" "with" "letters..." "in limit" roots::with, "Roots with these letters; a dot is any letter", "Bu harfleri taşıyan kökler; nokta her harfin yerini tutar", "root with ر.م";
+    "root" "once" "" "in limit" roots::once, "Roots that occur a single time", "Yalnız bir kez geçen kökler", "root once";
+    "root" "together" "roots..." "meal in limit" roots::together, "Ayahs with both roots", "İki kökün birlikte geçtiği ayetler", "root together صبر, صلو";
+    "root" "compare" "roots..." "in" roots::compare, "Several roots side by side", "Birkaç kök yan yana", "root compare رحم, غفر";
+    "root" "shared" "ref..." "limit" roots::shared, "Roots two passages share", "İki bölümün ortak kökleri", "root shared 93, 94";
+    "root" "random" "" "in seed" roots::random, "A random root", "Rastgele bir kök", "root random";
+    "root" "get" "" "" roots::get, "Fetch the roots, once (6 MB)", "Kökleri bir kez indir (6 MB)", "root get";
+    "root" "remove" "" "" roots::remove, "Remove them again", "Yeniden kaldır", "root remove";
     "letter" "info" "letter" "in" find::letter_info, "How often a letter occurs", "Bir harf kaç kez geçer", "letter ق --in 50";
     "letter" "list" "" "in" find::letter_list, "All letters by frequency", "Sıklığa göre bütün harfler", "letter list --in 36";
     "letter" "surahs" "letter" "" find::letter_surahs, "Surah by surah", "Sure sure", "letter surahs ن";
@@ -416,6 +436,17 @@ commands! {
     "meal" "longest" "" "meal in limit" explore::meal_longest, "Where it needs most words", "En uzun anlattığı ayetler", "meal longest --meal tr";
     "meal" "shortest" "" "meal in limit" explore::meal_shortest, "Where it needs fewest", "En kısa anlattığı ayetler", "meal shortest --meal tr";
     "meal" "random" "" "meal in seed" explore::meal_random, "A random ayah in translation", "Rastgele bir ayetin meali", "meal random";
+    "reading" "list" "" "" readings::list, "All readings, and which are here", "Bütün kıraatler, hangileri burada", "reading list";
+    "reading" "get" "id" "" readings::get, "Fetch one, once", "Birini bir kez indir", "reading get warsh";
+    "reading" "show" "ref..." "reading" readings::show, "Read in another reading", "Başka bir kıraatte oku", "reading show 1 --reading warsh";
+    "reading" "compare" "ref..." "reading" readings::compare, "Under the text of Hafs", "Hafs metninin altında", "reading compare 1:4 --reading warsh";
+    "reading" "diff" "ref..." "reading limit" readings::diff, "Words written with other letters", "Başka harflerle yazılan kelimeler", "reading diff 1 --reading warsh";
+    "reading" "stats" "" "reading" readings::stats, "How many such places", "Böyle kaç yer var", "reading stats --reading warsh";
+    "reading" "numbers" "" "reading" readings::numbers, "Surahs whose ayahs are counted differently", "Ayetleri farklı sayılan sureler", "reading numbers --reading warsh";
+    "reading" "number" "ref..." "reading" readings::place, "The number of an ayah in the other mushafs", "Bir ayetin öbür mushaflardaki numarası", "reading number 2:255 --reading warsh";
+    "reading" "search" "query..." "reading in limit" readings::search, "Search its Arabic text", "Arapça metninde ara", "reading search ملك --reading warsh";
+    "reading" "info" "id" "" readings::info, "Source, version, ayahs", "Kaynak, sürüm, ayet sayısı", "reading info warsh";
+    "reading" "remove" "id" "" readings::remove, "Remove one", "Birini kaldır", "reading remove warsh";
     "tajweed" "show" "ref..." "" plan::tajweed_show, "The text in colours", "Renkli metin", "tajweed 112";
     "tajweed" "list" "ref..." "" plan::tajweed_list, "Every rule, word by word", "Her kural, kelime kelime", "tajweed list 1:7";
     "tajweed" "rules" "" "" plan::tajweed_rules, "The 18 rules", "18 kural", "tajweed rules";
@@ -456,6 +487,7 @@ commands! {
     "chart" "tajweed" "" "in" count::chart_tajweed, "Tajweed rules", "Tecvid kuralları", "chart tajweed";
     "chart" "word" "word..." "in" count::chart_word, "A word over the surahs", "Bir kelimenin surelere dağılımı", "chart word الرحمن";
     "chart" "search" "query..." "meal in" count::chart_search, "A search over the surahs", "Bir aramanın surelere dağılımı", "chart search sabır --meal tr";
+    "chart" "root" "root..." "in" count::chart_root, "A root over the surahs", "Bir kökün surelere dağılımı", "chart root رحم";
     "chart" "name" "name..." "" count::chart_name, "A name over the surahs", "Bir adın surelere dağılımı", "chart name musa";
     "text" "find" "quote..." "limit" find::text_find, "Which ayah is this?", "Bu hangi ayet?", "text find 'ان مع العسر يسرا'";
     "text" "verify" "ref quote..." "" find::text_verify, "Check a quotation against the ayah", "Alıntıyı ayetle karşılaştır", "text verify 94:6 'ان مع العسر يسرا'";
@@ -540,6 +572,7 @@ commands! {
     "quiz" "place" "" "in seed answer" act::quiz_place, "Mecca or Medina?", "Mekke mi, Medine mi?", "quiz place --in \"juz 30\"";
     "quiz" "count" "" "in seed answer" act::quiz_count, "How many ayahs?", "Kaç ayet?", "quiz count --in \"juz 30\"";
     "quiz" "first" "" "in seed answer" act::quiz_first, "How does it begin?", "Nasıl başlar?", "quiz first --in \"juz 30\"";
+    "quiz" "root" "" "in seed answer" roots::quiz, "Which root is it from?", "Hangi kökten?", "quiz root --in \"juz 30\"";
     "quiz" "name" "" "in seed answer" act::quiz_name, "What does the name mean?", "Adı ne demek?", "quiz name --in \"juz 30\"";
     "quiz" "order" "" "in seed answer" act::quiz_order, "Which came first?", "Hangisi önce indi?", "quiz order --in \"juz 30\"";
     "log" "today" "" "" own::log_today, "Today, your goal and streak", "Bugün, hedefin ve serin", "log today";

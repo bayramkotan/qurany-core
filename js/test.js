@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -82,6 +82,14 @@ test("records are the same for the library and the command line", () => {
   assert.equal(q.ayah.show("114:6", { meal: "y-mine" }).ayahs[0].meals[0].text, "line 6236");
   assert.match(qn(["quiz", "play", "--n", "2"], "1\n1\n"), /2\/2.*[✓✗]/s);
   assert.match(qn(["shell"], "surah info 36\nnonsense!\nq\n"), /Yaseen/);
+});
+
+test("fetched files are opened when they are needed", () => {
+  assert.throws(() => q.reading.show("1", { reading: "susi" }), /qn reading get susi/);
+  const ayahs = q.ayah.show("all", { meal: "none" }).ayahs.map((a, i) => [a.surah, a.ayah, a.text, [i]]);
+  mkdirSync(join(process.env.QURANY_HOME, "meals"), { recursive: true });
+  writeFileSync(join(process.env.QURANY_HOME, "meals/reading.susi.json"), JSON.stringify({ kind: "reading", id: "reading.susi", ayahs }));
+  assert.equal(q.reading.show("112", { reading: "susi" }).ayahs.length, 4);
 });
 
 test("MCP", () => {

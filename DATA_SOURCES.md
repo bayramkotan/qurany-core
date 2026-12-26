@@ -12,7 +12,11 @@ The MIT licence covers the code. The texts in `data/` keep their owners' terms, 
 
 **Translations.** From [QuranEnc.com](https://quranenc.com), which permits republishing on these conditions: the text is not changed, the publisher and QuranEnc.com are named, the version number is stated, the text is kept up to date, and no improper advertising is shown with it. Publisher and version of each one: `qn info sources`. Two are in the public domain: Pickthall (1930) and Kanzul Iman by Ahmed Raza Khan (1911).
 
-**Translations fetched on request.** `data/catalog.json` lists 101 more QuranEnc.com translations with publisher, version and SHA-256. `qn meal get` downloads them from risan/quran-json at a fixed commit and refuses a file that differs. The same conditions apply to them.
+**Translations fetched on request.** `data/catalog.json` lists 101 more QuranEnc.com translations with publisher, version and SHA-256, and six in the public domain: Sale (1734), Rodwell (1861), Palmer (1880), Keyzer, Sablukov (1878) and Mahmud al-Hasan. `qn meal get` downloads them from risan/quran-json at a fixed commit and refuses a file that differs. The conditions of QuranEnc.com apply to its translations.
+
+**Other readings, fetched on request.** Warsh and Qalun (Nafi), ad-Duri and as-Susi (Abu Amr) and Shubah (Asim): text and numbering from [Quranpedia.net](https://quranpedia.net), dumps of 29 September to 1 October 2026, after the printed mushafs of the King Fahd Complex. The text is not changed. The Indo-Pak script: [DigitalKhatt](https://github.com/DigitalKhatt/digitalkhatt-js), MIT. None of them is part of this package; `qn reading get` downloads them from risan/quran-json at a fixed commit and compares the checksum.
+
+**Roots and dictionary forms, fetched on request.** [Quranic Arabic Corpus](https://corpus.quran.com) 0.4, copyright (C) 2011 Kais Dukes, GNU General Public License, in the corrected edition [mustafa0x/quran-morphology](https://github.com/mustafa0x/quran-morphology). The file is not part of this package. `qn root get` downloads it from its publisher at a fixed commit, compares the checksum, and keeps root, dictionary form and verb form of each word on the reader's computer; that file stays under the GPL.
 
 **Names, meanings of the Turkish surah names, notes on the schools at the ayahs of prostration.** Compiled for qurany; the places are found in the Tanzil text.
 
