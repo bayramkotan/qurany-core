@@ -58,19 +58,27 @@ jobs:
           path: js/qurany.wasm
           if-no-files-found: error
 
+  # One platform that does not build must not stop the others or turn the run red:
+  # it is left out of the release. macOS is built on Linux with zig, because the wait
+  # for a free Mac can end after 15 minutes with a cancelled run.
   wheels:
     needs: test
+    continue-on-error: true
     strategy:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-latest
-            targets: x86_64-unknown-linux-gnu,aarch64-unknown-linux-gnu
-          - os: windows-latest
-            targets: x86_64-pc-windows-msvc
-          - os: macos-latest
-            targets: x86_64-apple-darwin,aarch64-apple-darwin
+          - { os: ubuntu-latest, target: x86_64-unknown-linux-gnu, flags: --zig --compatibility manylinux2014 }
+          - { os: ubuntu-latest, target: aarch64-unknown-linux-gnu, flags: --zig --compatibility manylinux2014 }
+          - { os: ubuntu-latest, target: aarch64-apple-darwin, flags: --zig }
+          - { os: ubuntu-latest, target: x86_64-apple-darwin, flags: --zig }
+          - { os: windows-latest, target: x86_64-pc-windows-msvc, flags: "" }
+    name: wheel ${{ matrix.target }}
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      # stripping a Mac binary on Linux would break its signature
+      CARGO_PROFILE_RELEASE_STRIP: ${{ !contains(matrix.target, 'apple') }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -80,36 +88,55 @@ jobs:
           python-version: "3.12"
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: ${{ matrix.targets }}
-      - name: Build wheels
+          targets: ${{ matrix.target }}
+      - name: Build the wheel
         shell: bash
         run: |
-          pip install "maturin[zig]>=1.7,<2"
-          case "$RUNNER_OS" in
-            Linux)
-              maturin build --release --locked --zig --compatibility manylinux2014 --target x86_64-unknown-linux-gnu --out wheels
-              maturin build --release --locked --zig --compatibility manylinux2014 --target aarch64-unknown-linux-gnu --out wheels
-              maturin sdist --out wheels ;;
-            macOS) maturin build --release --locked --target universal2-apple-darwin --out wheels ;;
-            Windows) maturin build --release --locked --out wheels ;;
-          esac
+          pip install "maturin>=1.7,<2" "ziglang==0.17.1"
+          maturin build --release --locked --target ${{ matrix.target }} ${{ matrix.flags }} --out wheels
       - uses: actions/upload-artifact@v7
         with:
-          name: wheels-${{ runner.os }}
+          name: wheels-${{ matrix.target }}
+          path: wheels/*
+          if-no-files-found: error
+
+  # Any platform without a wheel installs from this one.
+  sdist:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.REF }}
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: |
+          pip install "maturin>=1.7,<2"
+          maturin sdist --out wheels
+      - uses: actions/upload-artifact@v7
+        with:
+          name: wheels-sdist
           path: wheels/*
           if-no-files-found: error
 
   binaries:
     needs: test
+    continue-on-error: true
     strategy:
       fail-fast: false
       matrix:
         include:
           - { os: ubuntu-22.04, target: x86_64-unknown-linux-gnu, name: linux-x86_64 }
           - { os: windows-latest, target: x86_64-pc-windows-msvc, name: windows-x86_64 }
-          - { os: macos-latest, target: aarch64-apple-darwin, name: macos-arm64 }
-          - { os: macos-latest, target: x86_64-apple-darwin, name: macos-x86_64 }
+          - { os: ubuntu-latest, target: aarch64-apple-darwin, name: macos-arm64 }
+          - { os: ubuntu-latest, target: x86_64-apple-darwin, name: macos-x86_64 }
+    name: qn ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      CARGO_PROFILE_RELEASE_STRIP: ${{ !contains(matrix.target, 'apple') }}
+      MACOSX_DEPLOYMENT_TARGET: "11.0"
     steps:
       - uses: actions/checkout@v5
         with:
@@ -117,10 +144,19 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.target }}
+      - uses: actions/setup-python@v6
+        if: contains(matrix.target, 'apple')
+        with:
+          python-version: "3.12"
       - name: Build one file that needs no installation
         shell: bash
         run: |
-          cargo build --release --locked --bin qn --target ${{ matrix.target }}
+          build=build
+          if [[ "${{ matrix.target }}" == *apple* ]]; then
+            pip install cargo-zigbuild "ziglang==0.17.1"
+            build=zigbuild
+          fi
+          cargo $build --release --locked --bin qn --target ${{ matrix.target }}
           mkdir pack && cp LICENSE DATA_SOURCES.md README.md pack/
           name="qurany_v${VERSION#v}_${{ matrix.name }}"
           if [ "$RUNNER_OS" = Windows ]; then
@@ -137,7 +173,8 @@ jobs:
           if-no-files-found: error
 
   github-release:
-    needs: binaries
+    needs: [test, binaries]
+    if: ${{ !cancelled() && needs.test.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -164,7 +201,8 @@ jobs:
           fi
 
   pypi:
-    needs: wheels
+    needs: [test, wheels, sdist]
+    if: ${{ !cancelled() && needs.test.result == 'success' && needs.sdist.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       id-token: write          # PyPI Trusted Publishing: no token
