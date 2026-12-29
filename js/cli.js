@@ -2,7 +2,7 @@
 import { readFileSync, readSync } from "node:fs";
 import { createServer } from "node:http";
 import { createInterface } from "node:readline";
-import { act } from "./host.js";
+import { act, upgrade } from "./host.js";
 import qurany, { QuranyError } from "./index.js";
 
 const { ask, loadMeal } = qurany._;
@@ -47,7 +47,7 @@ function line(prompt) {
 
 function main(args) {
   const locale = env.LC_ALL || env.LC_MESSAGES || env.LANG || Intl.DateTimeFormat().resolvedOptions().locale;
-  const request = { cli: args, lang: locale.toLowerCase().startsWith("tr") ? "tr" : "en", color: Boolean(stdout.isTTY) && !env.NO_COLOR, width: stdout.columns ?? 0 };
+  const request = { cli: args, lang: locale.toLowerCase().startsWith("tr") ? "tr" : "en", color: Boolean(stdout.isTTY) && !env.NO_COLOR, width: stdout.columns ?? 0, upgrade: upgrade() };
   const say = ({ text }) => stderr.write(text + "\n");
   let answer = ask(args.includes("-") ? { ...request, stdin: readFileSync(0, "utf8") } : request, true, say);
   if (answer.serve?.mcp) {

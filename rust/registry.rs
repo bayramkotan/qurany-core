@@ -110,6 +110,7 @@ pub const OPTIONS: &[Opt] = &[
     o("site", "", true, "quran.com, tanzil or quranenc", "quran.com, tanzil ya da quranenc"),
     o("port", "", true, "port number", "port numarası"),
     o("yes", "y", false, "do not ask again", "tekrar sormadan yap"),
+    o("check", "", false, "only look, install nothing", "yalnız bak, bir şey kurma"),
     o("reading", "", true, "which readings: warsh, qalun, duri, susi, shubah, indopak", "hangi kıraat: warsh, qalun, duri, susi, shubah, indopak"),
     o("where", "w", true, "only rows like: ayahs>100, revealed=Mecca, name~nur", "yalnız şunlar: ayet>100, indiği yer=Mekke, ad~nur"),
     o("sort", "s", true, "order by a column", "bir sütuna göre sırala"),
@@ -151,7 +152,7 @@ pub const TURKISH: &[(&str, &str)] = &[
     ("similar", "benzer"), ("sources", "kaynaklar"), ("special", "özelgünler"), ("spell", "hecele"), ("spellings", "yazılışlar"), ("split", "böl"), ("start", "başlat"),
     ("starts", "başlayan"), ("stats", "istatistik"), ("status", "durum"), ("steps", "adımlar"), ("streak", "seri"), ("strip", "arındır"), ("suffix", "sonek"),
     ("suggest", "öner"), ("surah", "sure"), ("surahs", "sureler"), ("table", "tablo"), ("text", "metin"), ("time", "süre"), ("timeline", "zaman"), ("tip", "ipucu"),
-    ("today", "bugün"), ("together", "birlikte"), ("top", "sık"), ("undo", "geri"), ("unique", "özgün"), ("unset", "kaldır"), ("url", "adres"), ("verify", "doğrula"),
+    ("today", "bugün"), ("together", "birlikte"), ("top", "sık"), ("undo", "geri"), ("unique", "özgün"), ("unset", "kaldır"), ("update", "güncelle"), ("url", "adres"), ("verify", "doğrula"),
     ("week", "hafta"), ("where", "nerede"), ("with", "ayetli"), ("without", "olmadan"), ("word", "kelime"), ("words", "kelimeler"), ("year", "yıl"),
 ];
 pub fn turkish(name: &str) -> Option<&'static str> {
@@ -643,6 +644,7 @@ commands! {
     "date" "between" "dates..." "" date::between, "Days between two dates", "İki tarih arası", "date between 2027-02-08, 2027-03-09";
     "info" "about" "" "" tools::info_about, "Version and size", "Sürüm ve kapsam", "info";
     "info" "sources" "" "" tools::info_sources, "Where everything comes from", "Her şeyin kaynağı", "info sources";
+    "info" "update" "" "check" tools::info_update, "Bring the newest version; short: qn update", "En yeni sürümü kur; kısası: qn update", "info update --check";
     "info" "commands" "group?" "" tools::info_commands, "Every command", "Bütün komutlar", "info commands search";
     "info" "find" "query..." "" tools::info_find, "Find a command by what it does", "Ne yaptığına göre komut bul", "info find memorise";
     "info" "groups" "" "" tools::info_groups, "The groups of commands", "Komut grupları", "info groups";

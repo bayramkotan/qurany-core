@@ -131,7 +131,7 @@ fn host_of(r: &Value) -> Host {
     if let Some(s) = &state {
         s["meals"].as_array().into_iter().flatten().for_each(data::register);
     }
-    Host { os: s("os").unwrap_or_default(), home: s("home").unwrap_or_default(), width: r["width"].as_u64().unwrap_or(0) as usize, state, stdin: s("stdin"), fetched: s("fetched"), ..Host::default() }
+    Host { os: s("os").unwrap_or_default(), home: s("home").unwrap_or_default(), via: s("via").unwrap_or_default(), upgrade: r["upgrade"].as_array().into_iter().flatten().filter_map(|a| a.as_str().map(String::from)).collect(), width: r["width"].as_u64().unwrap_or(0) as usize, state, stdin: s("stdin"), fetched: s("fetched"), ..Host::default() }
 }
 /// What the host has to do, beside the answer.
 fn tasks(mut v: Value, h: Host) -> String {

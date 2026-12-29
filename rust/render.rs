@@ -19,7 +19,7 @@ const LABELS: &[(&str, &str)] = &[
     ("person", "kişi"), ("place", "yer"), ("plain", "harekesiz"), ("problem", "sorun"), ("publisher", "yayıncı"), ("quarter", "çeyrek"), ("query", "aranan"), ("question", "soru"), ("quran_com", "quran.com"), ("rank", "sıra"),
     ("recite", "oku"), ("ref", "yer"), ("refs", "yerler"), ("repeat", "tekrar"), ("revealed", "indiği yer"), ("rukus", "rükû"), ("ruku", "rükû"), ("rule", "kural"), ("sajda", "secde"), ("searched", "bakılan"), ("share_percent", "Kur'an'daki payı %"),
     ("shown", "gösterilen"), ("sign", "işaret"), ("source", "kaynak"), ("starts_with", "başı"), ("step", "adım"), ("surah", "sure"), ("surahs", "sure"), ("terms", "koşul"), ("text", "metin"), ("times", "kez"), ("to", "son"),
-    ("total", "toplam"), ("translations", "meal"), ("turkish", "Türkçe"), ("version", "sürüm"), ("what", "ne"), ("word", "kelime"), ("words", "kelime"), ("words_containing_it", "içinde geçen kelime"), ("words_per_ayah", "ayet başına kelime"),
+    ("latest", "en yeni"), ("newer", "yenisi"), ("total", "toplam"), ("translations", "meal"), ("turkish", "Türkçe"), ("version", "sürüm"), ("what", "ne"), ("word", "kelime"), ("words", "kelime"), ("words_containing_it", "içinde geçen kelime"), ("words_per_ayah", "ayet başına kelime"),
     ("abjad", "ebced"), ("in_all", "tümünde"), ("verdict", "son cevap"), ("reciters", "okuyucular"), ("added", "eklendi"), ("again_after_days", "kaç gün sonra"), ("arabic_letters", "Arap harfi"), ("arabic_words", "Arapça kelime"), ("asr", "ikindi"),
     ("ayahs_a_day", "günlük ayet"), ("ayahs_inside", "içindeki ayet"), ("basmala", "besmele"), ("before_surahs", "sure başında"), ("best_day", "en çok okunan gün"),
     ("best_streak", "en uzun seri"), ("bytes", "bayt"), ("characters", "karakter"), ("containing", "içeren"), ("contains", "içeriyor mu"), ("days_read", "okunan gün"),
@@ -83,7 +83,7 @@ impl Look {
         }
         let mut blocks = vec![];
         let is_list = |v: &Value| v.as_array().is_some_and(|a| a.first().is_none_or(Value::is_object));
-        let facts: Vec<(String, String)> = o.iter().filter(|(k, v)| !is_list(v) && *k != "note" && !(*k == "count" && o.len() > 1) && **v != Value::String(String::new())).map(|(k, v)| (self.label(k), self.plain(v))).collect();
+        let facts: Vec<(String, String)> = o.iter().filter(|(k, v)| !is_list(v) && *k != "note" && *k != "elsewhere" && !(*k == "count" && o.len() > 1) && **v != Value::String(String::new())).map(|(k, v)| (self.label(k), self.plain(v))).collect();
         let wide = facts.iter().map(|f| width(&f.0)).max().unwrap_or(0);
         if !facts.is_empty() {
             blocks.push(facts.iter().map(|(k, v)| format!("{}  {v}", self.dim(&pad(k, wide)))).collect::<Vec<_>>().join("\n"));

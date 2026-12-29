@@ -45,7 +45,7 @@ export function connect(exports, fetchMeal, host) {
   /** The whole answer: `ok`, and beside it what the host has to do. */
   function ask(body, records = false, say) {
     for (;;) {
-      const more = host && { os: host.system, ...(records && { state: host.state(), home: host.home() }) };
+      const more = host && { os: host.system, via: "npm", ...(records && { state: host.state(), home: host.home() }) };
       const answer = send({ ...more, ...body });
       const { error } = answer;
       if (error?.code === "meal_not_loaded" && loadMeal(error.meal)) continue;

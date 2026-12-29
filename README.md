@@ -1,6 +1,6 @@
 # qurany
 
-**The Qur'an as a library and a command line.** One Rust core with the text, 19 translations in 15 languages, search, tajweed marks, roots and other readings, the structure of the mushaf, statistics, a reading log, memorising and khatm plans. The same 509 commands from pip, npm and cargo, and nearly all of it works offline.
+**The Qur'an as a library and a command line.** One Rust core with the text, 19 translations in 15 languages, search, tajweed marks, roots and other readings, the structure of the mushaf, statistics, a reading log, memorising and khatm plans. The same 510 commands from pip, npm and cargo, and nearly all of it works offline.
 
 [![PyPI](https://img.shields.io/pypi/v/qurany)](https://pypi.org/project/qurany/) [![npm](https://img.shields.io/npm/v/qurany-js)](https://www.npmjs.com/package/qurany-js) [![crates.io](https://img.shields.io/crates/v/qurany)](https://crates.io/crates/qurany)
 
@@ -10,7 +10,7 @@ npm install -g qurany-js
 cargo install qurany
 ```
 
-Two commands are installed, `qurany` and the short `qn`. They are the same.
+Two commands are installed, `qurany` and the short `qn`. They are the same. `qn update` brings the newest version, `qn update --check` only looks.
 
 ## On the command line
 
@@ -18,6 +18,7 @@ Two commands are installed, `qurany` and the short `qn`. They are the same.
 qn 2:255                               read an ayah
 qn yasin 1-12 --meal tr,en             by name, with every Turkish and English translation
 qn search patience prayer              search a translation
+qn search ibrahim                      a word of another language is looked for in its translations
 qn search الصبر                        search the Arabic; vowel marks do not matter
 qn find 'ان مع العسر يسرا'             which ayah is this?
 qn text verify 94:6 'ان مع العسر يسرا' is the quotation right?
@@ -77,7 +78,7 @@ qn 112 --template '{ref}: {text}' --copy
 
 `--format` knows text, plain, json, jsonl, csv, tsv, md, yaml, html, refs and count. A lone `-` reads from a pipe.
 
-**Your records** (bookmarks, notes, log, plans, settings) are one JSON file on your computer, `qn config path` says where. `qn config export` and `qn config import` move them. Nothing is sent anywhere; the network is used only for `meal get`, `reading get`, `root get` and `audio`.
+**Your records** (bookmarks, notes, log, plans, settings) are one JSON file on your computer, `qn config path` says where. `qn config export` and `qn config import` move them. Nothing is sent anywhere; the network is used only for `update`, `meal get`, `reading get`, `root get` and `audio`.
 
 The interface is English and Turkish. Turkish group names work too: `qn ara niyet`, `qn sure kehf`, `qn cüz 30`, `qn hatim`.
 
@@ -157,6 +158,10 @@ Every answer is plain JSON. Search results carry `hits`, tajweed answers carry `
 
 `qn meal available` lists 107 more; `qn meal get de-aburida` fetches one, compares its checksum and keeps it. A translation of your own comes from a file: `qn meal add my-own - --language tr < mine.txt`, with 6236 lines or lines like `2|255|text`.
 
+`qn meal own` tells which of the fetched ones have a newer version.
+
+A search without `--meal` looks in the translation of your interface language. When nothing is there, it looks in the other translations inside, shows the first that has the word and says so (`searched` and `elsewhere` in the answer). With `--meal` it stays where you sent it and only tells where else the word is.
+
 In a program, `qurany.add_meal(id, lang, name, text)` in Python, `addMeal({ id, lang, name, text })` in JavaScript and `qurany::add_meal` in Rust take 6236 strings in mushaf order. Every command that knows `--meal` then works with it.
 
 ## Roots and other readings
@@ -182,6 +187,8 @@ A place is always written in the numbering of Hafs; where the other mushaf count
 ## The text
 
 The Arabic is the Tanzil Uthmani text, letter for letter, in the numbering of Hafs. The tests put it back together and compare it with the original, and `qn text checksum` lets you do the same. Words are counted as Tanzil separates them, 77 433 in all; other editions divide a few words differently.
+
+Every text names its record in the [Open Islamic Repo](https://openislamicrepo.com): [oir-000137](https://openislamicrepo.com/oir-000137) for the Arabic and the other readings, [oir-007593](https://openislamicrepo.com/oir-007593) for the translations. `qn info sources` and `qn meal info tr-ozek` show it.
 
 ## Licence
 

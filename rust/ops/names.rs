@@ -94,6 +94,14 @@ fn one(q: &Q, s: &str) -> Result<&'static Name> {
     let near = closest(s, NAMES.iter().flat_map(|n| [n.en, n.tr])).map(|n| (format!(" Did you mean {n}?"), format!(" {n} mi demek istedin?"))).unwrap_or_default();
     q.err("name", format!("\"{s}\" is not in the list of names.{} All: qn name list", near.0), format!("\"{s}\" ad listesinde yok.{} Hepsi: qn name list", near.1))
 }
+/// A name written the way the list has it, and in how many ayahs it stands.
+pub(super) fn known(q: &Q, s: &str) -> Option<(&'static str, usize)> {
+    let key = text::name_key(s);
+    let n = NAMES.iter().find(|n| text::name_key(n.en.trim_start_matches("the ")) == key || text::name_key(n.tr) == key)?;
+    let mut ayahs: Vec<usize> = places(n).iter().map(|x| x.0).collect();
+    ayahs.dedup();
+    Some((title(q, n), ayahs.len()))
+}
 fn kind(q: &Q) -> Result<Vec<&'static Name>> {
     let k = match q.get("kind") {
         None => "all",

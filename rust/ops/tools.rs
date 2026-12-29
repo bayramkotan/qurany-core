@@ -117,9 +117,14 @@ pub fn audio_playlist(q: &Q) -> Result {
 
 pub(super) fn sources(q: &Q) -> Result<String> {
     let mut s = "Tanzil Uthmani, tanzil.net (CC BY 3.0)".to_string();
+    let mut records = vec![data::OIR_TEXT.to_string()];
     for (m, _) in q.meals()? {
         s += &format!("; {} ({}{}{})", m.name, m.source, if m.version.is_empty() { "" } else { " v" }, m.version);
+        if !m.oir.is_empty() && !records.contains(&m.oir) {
+            records.push(m.oir);
+        }
     }
+    s += &format!("; {}", records.iter().map(|r| data::oir_link(r)).collect::<Vec<_>>().join(", "));
     Ok(s)
 }
 pub fn export_markdown(q: &Q) -> Result {
@@ -195,17 +200,57 @@ pub fn info_about(q: &Q) -> Result {
         "home": "https://github.com/bayramkotan/qurany-core", "licence": q.say("code MIT; texts keep their own terms, see qn info sources", "kod MIT; metinlerin kendi koşulları var: qn info sources") }))
 }
 pub fn info_sources(q: &Q) -> Result {
+    let text = data::oir_link(data::OIR_TEXT);
     let mut rows = vec![
-        json!({ "what": q.say("Arabic text", "Arapça metin"), "source": "Tanzil Project, tanzil.net", "terms": "CC BY 3.0" }),
+        json!({ "what": q.say("Arabic text", "Arapça metin"), "source": "Tanzil Project, tanzil.net", "terms": "CC BY 3.0", "oir": text }),
         json!({ "what": q.say("Tajweed marks", "Tecvid işaretleri"), "source": "github.com/cpfair/quran-tajweed", "terms": "CC BY 4.0" }),
         json!({ "what": q.say("Rukus, manzils", "Rükû ve menziller"), "source": "github.com/quran-center/quran-meta", "terms": "MIT" }),
         json!({ "what": q.say("Roots (fetched on request)", "Kökler (istenince indirilir)"), "source": "Quranic Arabic Corpus 0.4, Kais Dukes, corpus.quran.com", "terms": "GNU GPL" }),
-        json!({ "what": q.say("Other readings (fetched on request)", "Diğer kıraatler (istenince indirilir)"), "source": "quranpedia.net", "terms": q.say("free to use, text unchanged", "serbest kullanım, metin değiştirilmeden") }),
-        json!({ "what": q.say("Indo-Pak script (fetched on request)", "Hint-Pakistan yazımı (istenince indirilir)"), "source": "github.com/DigitalKhatt", "terms": "MIT" }),
+        json!({ "what": q.say("Other readings (fetched on request)", "Diğer kıraatler (istenince indirilir)"), "source": "quranpedia.net", "terms": q.say("free to use, text unchanged", "serbest kullanım, metin değiştirilmeden"), "oir": text }),
+        json!({ "what": q.say("Indo-Pak script (fetched on request)", "Hint-Pakistan yazımı (istenince indirilir)"), "source": "github.com/DigitalKhatt", "terms": "MIT", "oir": text }),
         json!({ "what": q.say("Recitation links", "Tilavet bağlantıları"), "source": "everyayah.com", "terms": q.say("linked only", "yalnız bağlantı") }),
     ];
-    rows.extend(data::meals().iter().map(|m| json!({ "what": m.id, "source": format!("{}{}{}", m.source, if m.publisher.is_empty() { "" } else { ", " }, m.publisher), "terms": if m.version.is_empty() { q.say("public domain", "kamu malı") } else { format!("v{}, {}", m.version, q.say("unchanged, with credit", "değiştirilmeden, kaynak gösterilerek")) } })));
+    rows.extend(data::meals().iter().map(|m| json!({ "what": m.id, "source": format!("{}{}{}", m.source, if m.publisher.is_empty() { "" } else { ", " }, m.publisher), "terms": if m.version.is_empty() { q.say("public domain", "kamu malı") } else { format!("v{}, {}", m.version, q.say("unchanged, with credit", "değiştirilmeden, kaynak gösterilerek")) }, "oir": data::oir_link(&m.oir) })));
+    rows.iter_mut().filter(|r| r["oir"].is_null()).for_each(|r| r["oir"] = json!(""));
     Ok(json!({ "rows": rows }))
+}
+/// Is there a newer version? The host may name the program that brings it.
+pub fn info_update(q: &Q) -> Result {
+    q.state()?;
+    let mine = env!("CARGO_PKG_VERSION");
+    let mut h = q.host.borrow_mut();
+    let Some(got) = h.fetched.take() else {
+        h.fetch = Some(match h.via.as_str() {
+            "npm" => "https://registry.npmjs.org/qurany-js/latest",
+            // all packages are published together
+            _ => "https://pypi.org/pypi/qurany/json",
+        }.into());
+        return Ok(json!({ "note": q.say("Looking for a newer version …", "Yeni sürüme bakılıyor …") }));
+    };
+    let v: Value = serde_json::from_str(&got).unwrap_or_default();
+    let latest = [&v["info"]["version"], &v["version"]].iter().find_map(|v| v.as_str()).unwrap_or("").to_string();
+    let parts = |s: &str| -> Option<Vec<u64>> { s.split('.').map(|n| n.parse().ok()).collect() };
+    let Some(there) = parts(&latest) else {
+        return q.err("changed", "The answer about the newest version could not be read. Try again later.", "En yeni sürümle ilgili cevap okunamadı. Sonra yeniden dene.");
+    };
+    let newer = parts(mine).is_some_and(|m| there > m);
+    let line = h.upgrade.join(" ");
+    let note = if !newer {
+        q.say("This is the newest version.", "En yeni sürüm bu.")
+    } else if line.is_empty() {
+        let (page, how) = ("https://github.com/bayramkotan/qurany-core/releases/latest", "pip install --upgrade qurany | npm install -g qurany-js@latest | cargo install qurany");
+        q.say(&format!("Version {latest} is there. The way you installed it brings it: {how}\nThe program alone: {page}"), &format!("{latest} sürümü çıktı. Nasıl kurduysan öyle güncelle: {how}\nYalnız program: {page}"))
+    } else if q.flag("check") {
+        q.say(&format!("Version {latest} is there. To install it: qn update"), &format!("{latest} sürümü çıktı. Kurmak için: qn update"))
+    } else if h.os == "windows" {
+        // a running program cannot be replaced there
+        q.say(&format!("Version {latest} is there. Install it with: {line}"), &format!("{latest} sürümü çıktı. Kurmak için: {line}"))
+    } else {
+        let run = h.upgrade.clone();
+        h.run.push(run);
+        q.say(&format!("{mine} → {latest}: {line}"), &format!("{mine} → {latest}: {line}"))
+    };
+    Ok(json!({ "version": mine, "latest": latest, "newer": newer, "note": note }))
 }
 pub fn info_commands(q: &Q) -> Result {
     let rows: Vec<Value> = COMMANDS.iter().filter(|c| q.get("group").is_none_or(|g| cli::group(&g).is_some_and(|g| g.name == c.group))).map(|c| json!({ "command": format!("{} {}", c.group, c.name), "about": if q.tr { c.tr } else { c.en } })).collect();

@@ -91,6 +91,10 @@ pub(super) fn look_for(q: &Q, query: &str, how: How) -> Result<Answer> {
     if !arabic && meals.is_empty() {
         return q.err("meal", "Choose a translation to search in.", "İçinde aranacak bir meal seç.");
     }
+    look_in(q, terms, how, meals, arabic)
+}
+type Meals = Vec<(crate::data::MealInfo, std::sync::Arc<crate::data::Meal>)>;
+fn look_in(q: &Q, terms: Vec<String>, how: How, meals: Meals, arabic: bool) -> Result<Answer> {
     let mut found = vec![];
     for i in q.scope()? {
         let a = &quran().ayahs[i];
@@ -144,6 +148,50 @@ pub(super) fn answer(q: &Q, a: Answer) -> Result {
     Ok(json!({ "query": q.get("query"), "searched": place, "total": total.len(), "hits": count, "shown": rows.len(), "ayahs": rows }))
 }
 
+/// Nothing here: which of the other translations inside have it, and does the list of names?
+/// Without `--meal` the first of them is shown, and the answer says so.
+fn elsewhere(q: &Q, a: Answer, how: How) -> Result {
+    // a program without a host has no other translations at hand
+    if !a.found.is_empty() || a.arabic || (cfg!(not(feature = "meals")) && q.host.borrow().os.is_empty()) {
+        return answer(q, a);
+    }
+    let here: Vec<String> = a.meals.iter().map(|m| m.0.id.clone()).collect();
+    let mut others: Vec<(Answer, usize)> = vec![];
+    for m in crate::data::meals().into_iter().filter(|m| crate::data::is_inside(&m.id) && !here.contains(&m.id)) {
+        let text = q.open(&m.id)?;
+        let b = look_in(q, a.terms.clone(), how, vec![(m, text)], false)?;
+        let n = b.found.len();
+        if n > 0 {
+            others.push((b, n));
+        }
+    }
+    let mut lines = vec![];
+    if !others.is_empty() {
+        let list = others.iter().take(6).map(|(b, n)| format!("{} {n}", b.meals[0].0.id)).collect::<Vec<_>>().join(", ");
+        let (none, first) = (here.join(", "), others[0].0.meals[0].0.id.clone());
+        lines.push(q.say(&format!("Not in {none}. Ayahs in other translations: {list}."), &format!("{none} mealinde yok. Başka meallerdeki ayet sayısı: {list}.")));
+        lines.push(if q.get("meal").is_some() {
+            q.say(&format!("To see them: --meal {first}"), &format!("Görmek için: --meal {first}"))
+        } else {
+            q.say(&format!("Shown from {first}. To always search there: qn config set meal {first}"), &format!("{first} mealinden gösteriliyor. Hep orada aramak için: qn config set meal {first}"))
+        });
+    }
+    let query = q.get("query").unwrap_or_default();
+    if let Some((name, n)) = super::names::known(q, &query) {
+        lines.push(q.say(&format!("The Arabic text names {name} in {n} ayahs: qn name {query}"), &format!("Arapça metinde {name} adı {n} ayette geçiyor: qn name {query}")));
+    }
+    let swap = q.get("meal").is_none() && !others.is_empty();
+    let counts: Vec<Value> = others.iter().map(|(b, n)| json!({ "id": b.meals[0].0.id, "ayahs": n })).collect();
+    let mut v = answer(q, if swap { others.swap_remove(0).0 } else { a })?;
+    if !lines.is_empty() {
+        v["note"] = json!(lines.join("\n"));
+    }
+    if !counts.is_empty() {
+        v["elsewhere"] = json!({ "missing_in": here, "found_in": counts });
+    }
+    Ok(v)
+}
+
 pub fn search_text(q: &Q) -> Result {
     let a = look(q, How::Start)?;
     if !a.found.is_empty() {
@@ -151,18 +199,18 @@ pub fn search_text(q: &Q) -> Result {
     }
     // nothing begins this way: look inside the words, and say so
     let inside = look(q, How::Inside)?;
-    let some = !inside.found.is_empty();
-    let mut v = answer(q, inside)?;
-    if some {
-        v["note"] = json!(q.say("No word begins this way; these contain it.", "Böyle başlayan kelime yok; içinde geçenler gösteriliyor."));
+    if inside.found.is_empty() {
+        return elsewhere(q, a, How::Start);
     }
+    let mut v = answer(q, inside)?;
+    v["note"] = json!(q.say("No word begins this way; these contain it.", "Böyle başlayan kelime yok; içinde geçenler gösteriliyor."));
     Ok(v)
 }
 pub fn search_word(q: &Q) -> Result {
-    answer(q, look(q, How::Whole)?)
+    elsewhere(q, look(q, How::Whole)?, How::Whole)
 }
 pub fn search_exact(q: &Q) -> Result {
-    answer(q, look(q, How::Phrase)?)
+    elsewhere(q, look(q, How::Phrase)?, How::Phrase)
 }
 pub fn search_suffix(q: &Q) -> Result {
     answer(q, look(q, How::End)?)
@@ -171,7 +219,7 @@ pub fn search_contains(q: &Q) -> Result {
     answer(q, look(q, How::Inside)?)
 }
 pub fn search_any(q: &Q) -> Result {
-    answer(q, look(q, How::Any)?)
+    elsewhere(q, look(q, How::Any)?, How::Any)
 }
 pub fn search_near(q: &Q) -> Result {
     answer(q, look(q, How::Near(q.within("within", Some(5), 1, 100)?))?)

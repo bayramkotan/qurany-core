@@ -385,7 +385,7 @@ pub fn sajda_in(q: &Q) -> Result {
 // ---- translations
 
 fn meal_row(m: &data::MealInfo) -> Value {
-    json!({ "id": m.id, "lang": m.lang, "name": m.name, "source": m.source, "version": m.version })
+    json!({ "id": m.id, "lang": m.lang, "name": m.name, "source": m.source, "version": m.version, "oir": m.oir })
 }
 pub fn meal_list(q: &Q) -> Result {
     let lang = q.get("language").map(|l| l.to_lowercase());
@@ -409,7 +409,7 @@ pub fn meal_info(q: &Q) -> Result {
         return q.err("meal", format!("No translation \"{id}\". `qn meal list` shows them all."), format!("\"{id}\" diye bir meal yok. Hepsi: `qn meal list`"));
     };
     let t = q.open(&id)?;
-    Ok(json!({ "id": m.id, "lang": m.lang, "name": m.name, "publisher": m.publisher, "source": m.source, "version": m.version, "url": m.url, "ayahs_with_notes": t.notes.len() }))
+    Ok(json!({ "id": m.id, "lang": m.lang, "name": m.name, "publisher": m.publisher, "source": m.source, "version": m.version, "url": m.url, "oir": m.oir, "oir_url": data::oir_link(&m.oir), "ayahs_with_notes": t.notes.len() }))
 }
 pub fn meal_show(q: &Q) -> Result {
     let meals = q.meals()?;

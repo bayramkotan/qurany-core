@@ -57,6 +57,26 @@ def _save(path, text):
     near.replace(path)
 
 
+def upgrade():
+    """The command that brings a newer version, for the way this one was installed."""
+    here, prefix = Path(__file__).resolve(), Path(sys.prefix).as_posix()
+    if "/pipx/venvs/" in prefix:
+        return ["pipx", "upgrade", "qurany"]
+    if "/uv/tools/" in prefix:
+        return ["uv", "tool", "upgrade", "qurany"]
+    command = [sys.executable, "-m", "pip", "install", "--upgrade"]
+    if sys.prefix == sys.base_prefix:
+        import site
+        import sysconfig
+
+        if site.ENABLE_USER_SITE and Path(site.getusersitepackages()).resolve() in here.parents:
+            command.append("--user")
+            # the system's own packages are not touched: this copy lies in the reader's folder
+            if (Path(sysconfig.get_path("stdlib")) / "EXTERNALLY-MANAGED").exists():
+                command.append("--break-system-packages")
+    return [*command, "qurany"]
+
+
 def _load(meal):
     try:
         text = (home() / "meals" / f"{meal}.json").read_text("utf-8")
@@ -85,7 +105,7 @@ def ask(request, records=False, say=None):
 
     Without `records` the reader's records are only read for the commands that cannot do without them.
     """
-    request = {"os": SYSTEM, **request}
+    request = {"os": SYSTEM, "via": "pip", **request}
     while True:
         if records:
             request.update(state=state(), home=str(home()))

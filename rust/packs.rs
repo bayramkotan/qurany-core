@@ -45,10 +45,10 @@ pub struct Published {
     pub kb: usize,
 }
 
-/// The commit of risan/quran-json the checksums belong to; see DATA_SOURCES.md.
+/// The commit of the Open Islamic Repo the checksums belong to; see DATA_SOURCES.md.
 macro_rules! shelf {
     ($path:literal) => {
-        concat!("https://raw.githubusercontent.com/risan/quran-json/73a9326e1a6439e533addb042a4238afe68376c6/data/", $path)
+        concat!("https://raw.githubusercontent.com/openislamicrepo/openislamicrepo/fb4fc65ec3111a11ba7cb92520c1b7f891e7f9f7/", $path)
     };
 }
 pub const SHELF: &str = shelf!("");
@@ -58,12 +58,12 @@ const fn reading(id: &'static str, en: &'static str, tr: &'static str, version: 
 }
 
 pub const READINGS: &[Published] = &[
-    reading("warsh", "Nafi, as Warsh passed it on", "Nâfi' kıraati, Verş rivayeti", "2026-09-29", shelf!("quranpedia/warsh.json"), "f9d98e5089add2626479936ca48b8904508f208a5350855aa00ee8aa7b2b61aa", 2051),
-    reading("qalun", "Nafi, as Qalun passed it on", "Nâfi' kıraati, Kâlûn rivayeti", "2026-09-30", shelf!("quranpedia/qalun.json"), "ece0a2b0efe44d496211c595d0a34f495413bc93f78fba8095a666e2048d1303", 2047),
-    reading("duri", "Abu Amr, as ad-Duri passed it on", "Ebû Amr kıraati, Dûrî rivayeti", "2026-09-30", shelf!("quranpedia/duri.json"), "d4734c7176dd666530c066e638d602669be6ac016b3da699fff599cb746a89ac", 2049),
-    reading("susi", "Abu Amr, as as-Susi passed it on", "Ebû Amr kıraati, Sûsî rivayeti", "2026-10-01", shelf!("quranpedia/susi.json"), "f7fbfb6f78732ae5408e47a79ad762baff4e5a232034bf46f25ee324737b6c93", 2040),
-    reading("shubah", "Asim, as Shubah passed it on", "Âsım kıraati, Şu'be rivayeti", "2026-09-30", shelf!("quranpedia/shubah.json"), "d53c421448e19c54ee639387895e71e63ff70ae40748bd65b299e90bf02cd8a8", 2003),
-    Published { id: "indopak", en: "Hafs, in the Indo-Pak script", tr: "Hafs rivayeti, Hint-Pakistan yazımı", source: "DigitalKhatt", version: "", url: shelf!("digitalkhatt/quran.json"), sha256: "cd4901ed2b9d47038379a3b0e81e767988663ee6d4516a9832eb98335927b85d", kb: 1754 },
+    reading("warsh", "Nafi, as Warsh passed it on", "Nâfi' kıraati, Verş rivayeti", "2026-09-29", shelf!("text/quranpedia/warsh-2026-09-29.json"), "f9d98e5089add2626479936ca48b8904508f208a5350855aa00ee8aa7b2b61aa", 2052),
+    reading("qalun", "Nafi, as Qalun passed it on", "Nâfi' kıraati, Kâlûn rivayeti", "2026-09-30", shelf!("text/quranpedia/qalun-2026-09-30.json"), "ece0a2b0efe44d496211c595d0a34f495413bc93f78fba8095a666e2048d1303", 2047),
+    reading("duri", "Abu Amr, as ad-Duri passed it on", "Ebû Amr kıraati, Dûrî rivayeti", "2026-12-27", shelf!("text/quranpedia/duri-2026-12-27.json"), "0c802aac7ac446495d5a2765a011d8d1c2f0c1ddcc7fc417bfb68e601022b440", 2049),
+    reading("susi", "Abu Amr, as as-Susi passed it on", "Ebû Amr kıraati, Sûsî rivayeti", "2026-10-01", shelf!("text/quranpedia/susi-2026-10-01.json"), "f7fbfb6f78732ae5408e47a79ad762baff4e5a232034bf46f25ee324737b6c93", 2041),
+    reading("shubah", "Asim, as Shubah passed it on", "Âsım kıraati, Şu'be rivayeti", "2026-12-27", shelf!("text/quranpedia/shubah-2026-12-27.json"), "c42944cb064846c51bc218e2de6b2124655723462aa591796d43278e51ffa2f4", 2009),
+    Published { id: "indopak", en: "Hafs, in the Indo-Pak script", tr: "Hafs rivayeti, Hint-Pakistan yazımı", source: "DigitalKhatt", version: "", url: shelf!("text/quran-json/digitalkhatt.json"), sha256: "cd4901ed2b9d47038379a3b0e81e767988663ee6d4516a9832eb98335927b85d", kb: 1754 },
 ];
 
 pub const ROOTS: Published = Published {

@@ -192,6 +192,15 @@ pub struct MealInfo {
     pub source: String,
     pub version: String,
     pub url: String,
+    /// Its record in the Open Islamic Repo, as `oir-007593`; empty where there is none.
+    pub oir: String,
+}
+/// Records of the Open Islamic Repo: the text of the Qur'an with its readings, and the translations.
+pub const OIR_TEXT: &str = "oir-000137";
+pub const OIR_MEALS: &str = "oir-007593";
+/// The page of a record, or nothing for an empty id.
+pub fn oir_link(id: &str) -> String {
+    if id.is_empty() { String::new() } else { format!("https://openislamicrepo.com/{id}") }
 }
 
 pub struct Meal {
@@ -218,7 +227,7 @@ fn shelf() -> &'static Shelf {
 
 fn info(m: &Value) -> MealInfo {
     let s = |k: &str| m[k].as_str().unwrap_or("").to_string();
-    MealInfo { id: s("id"), lang: s("lang"), name: s("name"), publisher: s("publisher"), source: s("source"), version: s("version"), url: s("url") }
+    MealInfo { id: s("id"), lang: s("lang"), name: s("name"), publisher: s("publisher"), source: s("source"), version: s("version"), url: s("url"), oir: s("oir") }
 }
 
 /// Names a translation whose text the host keeps; asking for it brings `meal_not_loaded`.
@@ -233,6 +242,11 @@ pub fn forget(id: &str) {
     let mut s = shelf().write().unwrap();
     s.0.retain(|m| m.id != id);
     s.1.remove(id);
+}
+
+/// Does a translation come with the program, and not from the reader?
+pub fn is_inside(id: &str) -> bool {
+    INSIDE.contains(&id)
 }
 
 pub fn meals() -> Vec<MealInfo> {
@@ -292,6 +306,7 @@ pub fn meal(id: &str) -> Result<Arc<Meal>, Missing> {
 
 macro_rules! inside {
     ($($id:literal)*) => {
+        const INSIDE: &[&str] = &[$($id),*];
         #[cfg(feature = "meals")]
         fn packed(id: &str) -> Option<&'static [u8]> {
             match id {

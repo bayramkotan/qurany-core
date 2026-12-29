@@ -3,6 +3,7 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { QuranyError } from "./engine.js";
 
 export const system = { darwin: "macos", win32: "windows" }[process.platform] ?? "linux";
@@ -33,6 +34,13 @@ export function state() {
     if (found && typeof found === "object" && !Array.isArray(found)) return found;
   } catch {}
   return fail(`${path}: not readable as JSON. Repair or move it; nothing was changed.`);
+}
+
+/** The command that brings a newer version; empty unless this copy is a global one. */
+export function upgrade() {
+  const path = fileURLToPath(import.meta.url).replaceAll("\\", "/");
+  const global = /\/(lib|npm)\/node_modules\/qurany-js\//.test(path);
+  return global ? ["npm", "install", "-g", "qurany-js@latest"] : [];
 }
 
 /** A translation the reader has fetched or added. */

@@ -48,7 +48,8 @@ impl Desk {
         if let Some(s) = &state {
             s["meals"].as_array().into_iter().flatten().for_each(qurany::data::register);
         }
-        Host { os: std::env::consts::OS.into(), home: self.home.as_ref().map(|h| h.display().to_string()).unwrap_or_default(), width: std::env::var("COLUMNS").ok().and_then(|c| c.parse().ok()).unwrap_or(0), state, stdin: self.stdin.clone(), ..Host::default() }
+        let cargo = std::env::current_exe().is_ok_and(|p| p.components().any(|c| c.as_os_str() == ".cargo"));
+        Host { os: std::env::consts::OS.into(), home: self.home.as_ref().map(|h| h.display().to_string()).unwrap_or_default(), via: if cargo { "cargo".into() } else { String::new() }, upgrade: if cargo { ["cargo", "install", "qurany"].map(String::from).to_vec() } else { vec![] }, width: std::env::var("COLUMNS").ok().and_then(|c| c.parse().ok()).unwrap_or(0), state, stdin: self.stdin.clone(), ..Host::default() }
     }
     /// The text of a translation the reader has fetched or added.
     fn load(&self, id: &str) -> bool {

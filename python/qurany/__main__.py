@@ -83,7 +83,7 @@ def _run(args):
     color = sys.stdout.isatty() and not os.environ.get("NO_COLOR")
     if color and os.name == "nt":
         os.system("")  # turns colours on in the old Windows console
-    request = {"cli": args, "lang": "tr" if _turkish() else "en", "color": color}
+    request = {"cli": args, "lang": "tr" if _turkish() else "en", "color": color, "upgrade": _host.upgrade()}
     if sys.stdout.isatty():
         request["width"] = os.get_terminal_size(sys.stdout.fileno()).columns
     if "-" in args:

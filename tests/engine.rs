@@ -280,7 +280,7 @@ fn readings() {
 fn a_file_is_fetched_checked_and_kept() {
     let mut h = Host { state: Some(json!({ "v": 1 })), ..Host::default() };
     assert_eq!(cli_with(&words("reading get susi"), "en", false, &mut h).code, 0);
-    assert!(h.fetch.as_ref().unwrap().ends_with("quranpedia/susi.json") && !h.changed);
+    assert!(h.fetch.as_ref().unwrap().contains("openislamicrepo") && h.fetch.as_ref().unwrap().contains("/susi-") && !h.changed);
     let mut h = Host { fetched: Some("something else".into()), fetch: None, ..h };
     let o = cli_with(&words("reading get susi"), "en", false, &mut h);
     assert!(o.code == 1 && !h.changed && h.write.is_empty(), "{}", o.text);
@@ -419,4 +419,43 @@ fn servers() {
     assert!(v["result"]["isError"] == false && v["result"]["content"][0]["text"].as_str().unwrap().contains("112:4"));
     let v = ask(json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": { "name": "run", "arguments": { "command": "bookmark.list" } } })).unwrap();
     assert_eq!(v["result"]["isError"], true);
+}
+
+#[test]
+fn a_word_of_another_language_is_found_there() {
+    let v = ok("search.text", json!({ "query": "ibrahim" }));
+    assert_eq!((&v["searched"], &v["elsewhere"]["missing_in"]), (&json!("tr-ozek"), &json!(["en-rwwad"])));
+    assert!(v["total"].as_u64().unwrap() > 60 && v["note"].as_str().unwrap().contains("qn name ibrahim"));
+    // a translation that was named is not exchanged for another
+    let v = ok("search.text", json!({ "query": "ibrahim", "meal": "en-saheeh" }));
+    assert!(v["searched"] == "en-saheeh" && v["total"] == 0 && v["note"].as_str().unwrap().contains("--meal tr-ozek"));
+    let v = ok("search.text", json!({ "query": "zzzz" }));
+    assert!(v["total"] == 0 && v.get("elsewhere").is_none() && v.get("note").is_none());
+    assert!(qn("search Abraham", "tr").text.contains("tr-ozek mealinde yok"));
+}
+
+#[test]
+fn update_looks_first_and_names_the_way() {
+    let ask = |line: &str, os: &str, got: Option<&str>| {
+        let mut h = Host { os: os.into(), via: "pip".into(), upgrade: words("pip install --upgrade qurany"), state: Some(json!({ "v": 1 })), fetched: got.map(String::from), ..Host::default() };
+        let o = cli_with(&words(line), "en", false, &mut h);
+        (o, h)
+    };
+    assert_eq!(ask("update", "linux", None).1.fetch.unwrap(), "https://pypi.org/pypi/qurany/json");
+    let newer = Some(r#"{"info":{"version":"99.0.0"}}"#);
+    assert_eq!(ask("update", "linux", newer).1.run, [words("pip install --upgrade qurany")]);
+    for (line, os) in [("update --check", "linux"), ("update", "windows")] {
+        let (o, h) = ask(line, os, newer);
+        assert!(h.run.is_empty() && o.text.contains("99.0.0"), "{}", o.text);
+    }
+    let (o, h) = ask("update", "linux", Some(r#"{"info":{"version":"0.0.1"}}"#));
+    assert!(h.run.is_empty() && o.text.contains("newest"));
+    assert_eq!(ask("update", "linux", Some("<html>")).0.code, 1);
+}
+
+#[test]
+fn every_translation_names_its_record() {
+    assert!(data::meals().iter().filter(|m| data::is_inside(&m.id)).all(|m| m.oir == data::OIR_MEALS));
+    assert_eq!(ok("meal.info", json!({ "id": "tr-ozek" }))["oir_url"], "https://openislamicrepo.com/oir-007593");
+    assert!(ok("export.markdown", json!({ "ref": "112", "meal": "tr-ozek" }))["content"].as_str().unwrap().contains("https://openislamicrepo.com/oir-000137, https://openislamicrepo.com/oir-007593"));
 }

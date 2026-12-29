@@ -99,6 +99,7 @@ fn route(mut w: Vec<String>, tr: bool) -> Result<(&'static Command, Map<String, 
         "find" | "bul" => &["text", "find"],
         "commands" | "komutlar" => &["info", "commands"],
         "sources" | "kaynaklar" => &["info", "sources"],
+        "update" | "upgrade" | "guncelle" => &["info", "update"],
         _ => &[],
     };
     if !quick.is_empty() {

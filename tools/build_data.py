@@ -8,6 +8,7 @@
 
 The Arabic text is copied letter for letter from Tanzil; nothing here edits it. The
 build stops when two independent sources disagree about the structure of the mushaf.
+The translations are made by tools/build_meals.py.
 """
 import json, os, re, subprocess, sys, zlib
 
@@ -21,29 +22,6 @@ RULES = ["madd_2", "madd_246", "madd_munfasil", "madd_muttasil", "madd_6",
          "idghaam_mutaqaribayn", "qalqalah", "lam_shamsiyyah", "hamzat_wasl", "silent"]
 
 TR = """Fâtiha|Bakara|Âl-i İmrân|Nisâ|Mâide|En'âm|A'râf|Enfâl|Tevbe|Yûnus|Hûd|Yûsuf|Ra'd|İbrâhîm|Hicr|Nahl|İsrâ|Kehf|Meryem|Tâhâ|Enbiyâ|Hac|Mü'minûn|Nûr|Furkân|Şuarâ|Neml|Kasas|Ankebût|Rûm|Lokmân|Secde|Ahzâb|Sebe'|Fâtır|Yâsîn|Sâffât|Sâd|Zümer|Mü'min|Fussilet|Şûrâ|Zuhruf|Duhân|Câsiye|Ahkâf|Muhammed|Fetih|Hucurât|Kâf|Zâriyât|Tûr|Necm|Kamer|Rahmân|Vâkıa|Hadîd|Mücâdele|Haşr|Mümtehine|Saf|Cuma|Münâfikûn|Tegâbün|Talâk|Tahrîm|Mülk|Kalem|Hâkka|Meâric|Nûh|Cin|Müzzemmil|Müddessir|Kıyâme|İnsân|Mürselât|Nebe'|Nâziât|Abese|Tekvîr|İnfitâr|Mutaffifîn|İnşikâk|Bürûc|Târık|A'lâ|Gâşiye|Fecr|Beled|Şems|Leyl|Duhâ|İnşirâh|Tîn|Alak|Kadir|Beyyine|Zilzâl|Âdiyât|Kâria|Tekâsür|Asr|Hümeze|Fîl|Kureyş|Mâûn|Kevser|Kâfirûn|Nasr|Tebbet|İhlâs|Felak|Nâs""".split("|")
-
-# id, file (@ = public domain), language, name
-MEALS = [
-    ("tr-ozek", "turkish_shahin", "tr", "Ali Özek ve heyet"),
-    ("tr-rwwad", "turkish_rwwad", "tr", "Rowwad Tercüme Merkezi"),
-    ("tr-shaban", "turkish_shaban", "tr", "Şaban Britch"),
-    ("en-rwwad", "english_rwwad", "en", "Rowwad Translation Center"),
-    ("en-saheeh", "english_saheeh", "en", "Saheeh International"),
-    ("en-pickthall", "@english_pickthall", "en", "Marmaduke Pickthall"),
-    ("az-musayev", "azeri_musayev", "az", "Əlixan Musayev"),
-    ("bs-korkut", "bosnian_korkut", "bs", "Besim Korkut"),
-    ("de-bubenheim", "german_bubenheim", "de", "Bubenheim & Elyas"),
-    ("es-garcia", "spanish_garcia", "es", "Isa García"),
-    ("fa-ih", "persian_ih", "fa", "IslamHouse"),
-    ("fr-hameedullah", "french_hameedullah", "fr", "Muhammad Hamidullah"),
-    ("id-affairs", "indonesian_affairs", "id", "Kementerian Agama RI"),
-    ("kk-altai", "kazakh_altai", "kk", "Халифа Алтай"),
-    ("ku-bamoki", "kurdish_bamoki", "ku", "محەمەد ساڵح باموکی"),
-    ("ky-hakimov", "kyrgyz_hakimov", "ky", "Шамсуддин Хакимов"),
-    ("ru-aboadel", "russian_aboadel", "ru", "Абу Адель"),
-    ("ur-kanzuliman", "@urdu_kanzuliman", "ur", "احمد رضا خان"),
-    ("uz-rwwad", "uzbek_rwwad", "uz", "Rowwad Translation Center"),
-]
 
 
 def load(path):
@@ -153,7 +131,7 @@ def mushaf():
 
 
 def main():
-    os.makedirs(os.path.join(OUT, "meals"), exist_ok=True)
+    os.makedirs(OUT, exist_ok=True)
     text = flat(os.path.join(RJ, "tanzil", "uthmani.json"))
     clean = flat(os.path.join(RJ, "tanzil", "simple-clean.json"))
     assert len(text) == len(clean) == 6236
@@ -186,24 +164,6 @@ def main():
     everyayah = load(os.path.join(RJ, "audio", "everyayah.json"))["recitations"]
     with open(os.path.join(OUT, "reciters.json"), "w", encoding="utf-8", newline="\n") as f:
         json.dump([[r["id"], r["name"], r["bitrate_kbps"]] for r in everyayah], f, ensure_ascii=False, separators=(",", ":"))
-
-    sources = {os.path.basename(s["path"]): s for s in load(os.path.join(RJ, "meta", "sources.json"))}
-    index = []
-    for key, file, lang, name in MEALS:
-        free = file.startswith("@")
-        file = file.lstrip("@") + ".json"
-        verses = flat(os.path.join(RJ, "extra" if free else "quranenc", file))
-        assert len(verses) == 6236 and all(v["text"].strip() for v in verses), key
-        meta = sources[file].get("source_metadata", {})
-        pack({"text": [v["text"] for v in verses],
-              "notes": {i: v["footnotes"] for i, v in enumerate(verses) if v.get("footnotes")}}, "meals", key + ".bin")
-        index.append({"id": key, "lang": lang, "name": name, "publisher": "" if free else meta["title"].split(" - ", 1)[-1],
-                      "source": "Public domain" if free else "QuranEnc.com",
-                      "version": meta.get("version", ""), "url": meta.get("browse_url", "")})
-    with open(os.path.join(OUT, "meals.json"), "w", encoding="utf-8", newline="\n") as f:
-        json.dump(index, f, ensure_ascii=False, indent=1)
-        f.write("\n")
-    print(len(index), "translations")
 
 
 main()

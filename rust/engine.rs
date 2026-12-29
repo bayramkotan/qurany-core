@@ -42,6 +42,10 @@ pub struct Host {
     pub state: Option<Value>,
     /// Text that came in through a pipe; stands wherever `-` is written.
     pub stdin: Option<String>,
+    /// How the program came here: `pip`, `npm`, `cargo` or empty.
+    pub via: String,
+    /// The command that brings a newer version, where the host knows one.
+    pub upgrade: Vec<String>,
     /// What `fetch` brought.
     pub fetched: Option<String>,
 

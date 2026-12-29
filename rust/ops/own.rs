@@ -750,7 +750,7 @@ pub fn config_reset(q: &Q) -> Result {
 
 pub fn alias_add(q: &Q) -> Result {
     let k = q.need("name")?;
-    if k.starts_with(['-', '@']) || k.contains(' ') || k.starts_with(|c: char| c.is_ascii_digit()) || crate::cli::group(&k).is_some() || ["help", "yardim", "version", "random", "rastgele", "today", "bugun", "find", "bul", "commands", "komutlar", "sources", "kaynaklar"].contains(&text::fold(&k).as_str()) {
+    if k.starts_with(['-', '@']) || k.contains(' ') || k.starts_with(|c: char| c.is_ascii_digit()) || crate::cli::group(&k).is_some() || ["help", "yardim", "version", "random", "rastgele", "today", "bugun", "find", "bul", "commands", "komutlar", "sources", "kaynaklar", "update", "upgrade", "guncelle"].contains(&text::fold(&k).as_str()) {
         return q.err("name", format!("\"{k}\" already means something. Choose another name."), format!("\"{k}\" zaten bir anlam taşıyor. Başka bir ad seç."));
     }
     let line = q.need("line")?;

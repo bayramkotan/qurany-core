@@ -12,9 +12,9 @@ The MIT licence covers the code. The texts in `data/` keep their owners' terms, 
 
 **Translations.** From [QuranEnc.com](https://quranenc.com), which permits republishing on these conditions: the text is not changed, the publisher and QuranEnc.com are named, the version number is stated, the text is kept up to date, and no improper advertising is shown with it. Publisher and version of each one: `qn info sources`. Two are in the public domain: Pickthall (1930) and Kanzul Iman by Ahmed Raza Khan (1911).
 
-**Translations fetched on request.** `data/catalog.json` lists 101 more QuranEnc.com translations with publisher, version and SHA-256, and six in the public domain: Sale (1734), Rodwell (1861), Palmer (1880), Keyzer, Sablukov (1878) and Mahmud al-Hasan. `qn meal get` downloads them from risan/quran-json at a fixed commit and refuses a file that differs. The conditions of QuranEnc.com apply to its translations.
+**Translations fetched on request.** `data/catalog.json` lists 101 more QuranEnc.com translations with publisher, version and SHA-256, and six in the public domain: Sale (1734), Rodwell (1861), Palmer (1880), Keyzer, Sablukov (1878) and Mahmud al-Hasan. `qn meal get` downloads them from the Open Islamic Repo, record [oir-007593](https://openislamicrepo.com/oir-007593), at a fixed commit and refuses a file that differs. The conditions of QuranEnc.com apply to its translations.
 
-**Other readings, fetched on request.** Warsh and Qalun (Nafi), ad-Duri and as-Susi (Abu Amr) and Shubah (Asim): text and numbering from [Quranpedia.net](https://quranpedia.net), dumps of 29 September to 1 October 2026, after the printed mushafs of the King Fahd Complex. The text is not changed. The Indo-Pak script: [DigitalKhatt](https://github.com/DigitalKhatt/digitalkhatt-js), MIT. None of them is part of this package; `qn reading get` downloads them from risan/quran-json at a fixed commit and compares the checksum.
+**Other readings, fetched on request.** Warsh and Qalun (Nafi), ad-Duri and as-Susi (Abu Amr) and Shubah (Asim): text and numbering from [Quranpedia.net](https://quranpedia.net), dumps of 29 September to 27 December 2026, after the printed mushafs of the King Fahd Complex. The text is not changed. The Indo-Pak script: [DigitalKhatt](https://github.com/DigitalKhatt/digitalkhatt-js), MIT. None of them is part of this package; `qn reading get` downloads them from the Open Islamic Repo, record [oir-000137](https://openislamicrepo.com/oir-000137), at a fixed commit and compares the checksum.
 
 **Roots and dictionary forms, fetched on request.** [Quranic Arabic Corpus](https://corpus.quran.com) 0.4, copyright (C) 2011 Kais Dukes, GNU General Public License, in the corrected edition [mustafa0x/quran-morphology](https://github.com/mustafa0x/quran-morphology). The file is not part of this package. `qn root get` downloads it from its publisher at a fixed commit, compares the checksum, and keeps root, dictionary form and verb form of each word on the reader's computer; that file stays under the GPL.
 
@@ -22,4 +22,6 @@ The MIT licence covers the code. The texts in `data/` keep their owners' terms, 
 
 **Recitations.** Only links to <https://everyayah.com>; no sound file is included.
 
-The snapshots were fetched through [risan/quran-json](https://github.com/risan/quran-json). `tools/build_data.py` rebuilds `data/`.
+**Records in the Open Islamic Repo.** The Arabic text and the other readings: [oir-000137](https://openislamicrepo.com/oir-000137). The translations: [oir-007593](https://openislamicrepo.com/oir-007593). Versions are those of 27 December 2026.
+
+The Arabic text was fetched through [risan/quran-json](https://github.com/risan/quran-json), the translations through the [Open Islamic Repo](https://github.com/openislamicrepo/openislamicrepo). `tools/build_data.py` rebuilds the text, `tools/build_meals.py` the translations and the catalog.

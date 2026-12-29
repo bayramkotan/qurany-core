@@ -358,7 +358,7 @@ pub(super) fn forget(q: &Q, name: &str, again: &str) -> Result {
 pub fn meal_available(q: &Q) -> Result {
     let lang = q.get("language").map(|l| l.to_lowercase());
     let have = data::meals();
-    let rows: Vec<Value> = catalog().iter().filter(|m| lang.as_ref().is_none_or(|l| m["lang"] == json!(l))).map(|m| json!({ "id": m["id"], "lang": m["lang"], "name": m["name"], "version": m["version"], "kb": m["kb"], "added": have.iter().any(|h| m["id"] == json!(h.id)) })).collect();
+    let rows: Vec<Value> = catalog().iter().filter(|m| lang.as_ref().is_none_or(|l| m["lang"] == json!(l))).map(|m| json!({ "id": m["id"], "lang": m["lang"], "name": m["name"], "version": m["version"], "oir": m["oir"], "kb": m["kb"], "added": have.iter().any(|h| m["id"] == json!(h.id)) })).collect();
     Ok(json!({ "count": rows.len(), "meals": rows, "note": q.say("Fetch one: qn meal get <id>. Those already inside: qn meal list", "İndirmek için: qn meal get <id>. İçinde olanlar: qn meal list") }))
 }
 fn keep_meal(q: &Q, info: Value, text: Vec<String>, notes: Value) -> Result {
@@ -391,9 +391,8 @@ pub fn meal_get(q: &Q) -> Result {
         }
         return q.err("meal", format!("No translation \"{id}\". All: qn meal available"), format!("\"{id}\" diye bir meal yok. Hepsi: qn meal available"));
     };
-    // most lie in quranenc/, those of the public domain name their folder
     let file = m["file"].as_str().unwrap();
-    let url = format!("{}{}{file}.json", packs::SHELF, if file.contains('/') { "" } else { "quranenc/" });
+    let url = format!("{}{file}", packs::SHELF);
     let Some(got) = bring(q, &url, m["sha256"].as_str().unwrap())? else { return done(q, "Fetching …", "İndiriliyor …") };
     let v: Value = serde_json::from_str(&got).unwrap_or_default();
     let (mut text, mut notes) = (vec![], json!({}));
@@ -408,7 +407,7 @@ pub fn meal_get(q: &Q) -> Result {
         }
     }
     let mut info = m.clone();
-    info.as_object_mut().unwrap().retain(|k, _| !matches!(k.as_str(), "file" | "sha256" | "kb"));
+    info.as_object_mut().unwrap().retain(|k, _| !matches!(k.as_str(), "file" | "sha256" | "kb" | "upstream"));
     keep_meal(q, info, text, notes)
 }
 /// A translation of one's own: 6236 lines in mushaf order, or lines of `surah|ayah|text`.
@@ -435,9 +434,19 @@ pub fn meal_add(q: &Q) -> Result {
     keep_meal(q, json!({ "id": id, "lang": q.get("language").unwrap_or_else(|| if q.tr { "tr" } else { "en" }.into()), "name": q.get("label").unwrap_or_else(|| id.clone()), "source": q.say("added by you", "senin eklediğin") }), text, json!({}))
 }
 pub fn meal_own(q: &Q) -> Result {
-    let s = q.state()?;
-    let rows: Vec<Value> = s["meals"].as_array().into_iter().flatten().map(|m| json!({ "id": m["id"], "lang": m["lang"], "name": m["name"], "source": m["source"], "version": m["version"].as_str().unwrap_or("") })).collect();
-    if rows.is_empty() { done(q, "None yet. Fetch one: qn meal available", "Henüz yok. İndirmek için: qn meal available") } else { Ok(json!({ "count": rows.len(), "meals": rows })) }
+    let (s, all) = (q.state()?, catalog());
+    let rows: Vec<Value> = s["meals"].as_array().into_iter().flatten().map(|m| {
+        let newer = all.iter().find(|c| c["id"] == m["id"] && c["source"] == m["source"] && c["version"] != m["version"]).map_or("", |c| c["version"].as_str().unwrap_or(""));
+        json!({ "id": m["id"], "lang": m["lang"], "name": m["name"], "source": m["source"], "version": m["version"].as_str().unwrap_or(""), "newer": newer })
+    }).collect();
+    if rows.is_empty() {
+        return done(q, "None yet. Fetch one: qn meal available", "Henüz yok. İndirmek için: qn meal available");
+    }
+    let mut v = json!({ "count": rows.len(), "meals": rows });
+    if let Some(id) = rows.iter().find(|r| r["newer"] != "").and_then(|r| r["id"].as_str()) {
+        v["note"] = json!(q.say(&format!("There is a newer version; fetch it again: qn meal get {id}"), &format!("Daha yeni sürüm var, yeniden indir: qn meal get {id}")));
+    }
+    Ok(v)
 }
 pub fn meal_remove(q: &Q) -> Result {
     let id = q.need("id")?.to_lowercase();

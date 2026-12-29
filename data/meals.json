@@ -5,8 +5,9 @@
   "name": "Ali Özek ve heyet",
   "publisher": "Dr. Ali Ozek and others",
   "source": "QuranEnc.com",
-  "version": "1.0.0",
-  "url": "https://quranenc.com/en/browse/turkish_shahin/"
+  "version": "1.0.1",
+  "url": "https://quranenc.com/en/browse/turkish_shahin/",
+  "oir": "oir-007593"
  },
  {
   "id": "tr-rwwad",
@@ -15,7 +16,8 @@
   "publisher": "Rowwad Translation Center",
   "source": "QuranEnc.com",
   "version": "1.0.4",
-  "url": "https://quranenc.com/en/browse/turkish_rwwad/"
+  "url": "https://quranenc.com/en/browse/turkish_rwwad/",
+  "oir": "oir-007593"
  },
  {
   "id": "tr-shaban",
@@ -24,7 +26,8 @@
   "publisher": "Shaaban British",
   "source": "QuranEnc.com",
   "version": "1.1.0",
-  "url": "https://quranenc.com/en/browse/turkish_shaban/"
+  "url": "https://quranenc.com/en/browse/turkish_shaban/",
+  "oir": "oir-007593"
  },
  {
   "id": "en-rwwad",
@@ -32,8 +35,9 @@
   "name": "Rowwad Translation Center",
   "publisher": "Rowwad Translation Center",
   "source": "QuranEnc.com",
-  "version": "1.0.19",
-  "url": "https://quranenc.com/en/browse/english_rwwad/"
+  "version": "1.0.22",
+  "url": "https://quranenc.com/en/browse/english_rwwad/",
+  "oir": "oir-007593"
  },
  {
   "id": "en-saheeh",
@@ -42,7 +46,8 @@
   "publisher": "Noor International Center",
   "source": "QuranEnc.com",
   "version": "1.1.2",
-  "url": "https://quranenc.com/en/browse/english_saheeh/"
+  "url": "https://quranenc.com/en/browse/english_saheeh/",
+  "oir": "oir-007593"
  },
  {
   "id": "en-pickthall",
@@ -51,7 +56,8 @@
   "publisher": "",
   "source": "Public domain",
   "version": "",
-  "url": ""
+  "url": "",
+  "oir": "oir-007593"
  },
  {
   "id": "az-musayev",
@@ -60,7 +66,8 @@
   "publisher": "Ali Khan Musayev",
   "source": "QuranEnc.com",
   "version": "1.0.4",
-  "url": "https://quranenc.com/en/browse/azeri_musayev/"
+  "url": "https://quranenc.com/en/browse/azeri_musayev/",
+  "oir": "oir-007593"
  },
  {
   "id": "bs-korkut",
@@ -69,7 +76,8 @@
   "publisher": "Besim Korkut",
   "source": "QuranEnc.com",
   "version": "1.0.0",
-  "url": "https://quranenc.com/en/browse/bosnian_korkut/"
+  "url": "https://quranenc.com/en/browse/bosnian_korkut/",
+  "oir": "oir-007593"
  },
  {
   "id": "de-bubenheim",
@@ -77,8 +85,9 @@
   "name": "Bubenheim & Elyas",
   "publisher": "Frank Bubenheim",
   "source": "QuranEnc.com",
-  "version": "1.1.4",
-  "url": "https://quranenc.com/en/browse/german_bubenheim/"
+  "version": "1.1.6",
+  "url": "https://quranenc.com/en/browse/german_bubenheim/",
+  "oir": "oir-007593"
  },
  {
   "id": "es-garcia",
@@ -86,8 +95,9 @@
   "name": "Isa García",
   "publisher": "Isa Garcia",
   "source": "QuranEnc.com",
-  "version": "1.0.2",
-  "url": "https://quranenc.com/en/browse/spanish_garcia/"
+  "version": "1.0.3",
+  "url": "https://quranenc.com/en/browse/spanish_garcia/",
+  "oir": "oir-007593"
  },
  {
   "id": "fa-ih",
@@ -96,7 +106,8 @@
   "publisher": "Rowwad Translation Center",
   "source": "QuranEnc.com",
   "version": "1.1.3",
-  "url": "https://quranenc.com/en/browse/persian_ih/"
+  "url": "https://quranenc.com/en/browse/persian_ih/",
+  "oir": "oir-007593"
  },
  {
   "id": "fr-hameedullah",
@@ -104,8 +115,9 @@
   "name": "Muhammad Hamidullah",
   "publisher": "Muhammad Hamidullah",
   "source": "QuranEnc.com",
-  "version": "1.0.2",
-  "url": "https://quranenc.com/en/browse/french_hameedullah/"
+  "version": "1.0.5",
+  "url": "https://quranenc.com/en/browse/french_hameedullah/",
+  "oir": "oir-007593"
  },
  {
   "id": "id-affairs",
@@ -114,7 +126,8 @@
   "publisher": "Ministry of Religious Affairs",
   "source": "QuranEnc.com",
   "version": "1.0.1",
-  "url": "https://quranenc.com/en/browse/indonesian_affairs/"
+  "url": "https://quranenc.com/en/browse/indonesian_affairs/",
+  "oir": "oir-007593"
  },
  {
   "id": "kk-altai",
@@ -123,7 +136,8 @@
   "publisher": "Khalifa Altai",
   "source": "QuranEnc.com",
   "version": "1.0.0",
-  "url": "https://quranenc.com/en/browse/kazakh_altai/"
+  "url": "https://quranenc.com/en/browse/kazakh_altai/",
+  "oir": "oir-007593"
  },
  {
   "id": "ku-bamoki",
@@ -132,7 +146,8 @@
   "publisher": "Muhammad Salih Bamoki",
   "source": "QuranEnc.com",
   "version": "1.1.1",
-  "url": "https://quranenc.com/en/browse/kurdish_bamoki/"
+  "url": "https://quranenc.com/en/browse/kurdish_bamoki/",
+  "oir": "oir-007593"
  },
  {
   "id": "ky-hakimov",
@@ -141,7 +156,8 @@
   "publisher": "Shamsuddin Hakimov",
   "source": "QuranEnc.com",
   "version": "1.0.2",
-  "url": "https://quranenc.com/en/browse/kyrgyz_hakimov/"
+  "url": "https://quranenc.com/en/browse/kyrgyz_hakimov/",
+  "oir": "oir-007593"
  },
  {
   "id": "ru-aboadel",
@@ -150,7 +166,8 @@
   "publisher": "Abu Adel",
   "source": "QuranEnc.com",
   "version": "1.0.0",
-  "url": "https://quranenc.com/en/browse/russian_aboadel/"
+  "url": "https://quranenc.com/en/browse/russian_aboadel/",
+  "oir": "oir-007593"
  },
  {
   "id": "ur-kanzuliman",
@@ -159,7 +176,8 @@
   "publisher": "",
   "source": "Public domain",
   "version": "",
-  "url": ""
+  "url": "",
+  "oir": "oir-007593"
  },
  {
   "id": "uz-rwwad",
@@ -167,7 +185,8 @@
   "name": "Rowwad Translation Center",
   "publisher": "Rowwad Translation Center",
   "source": "QuranEnc.com",
-  "version": "1.0.4",
-  "url": "https://quranenc.com/en/browse/uzbek_rwwad/"
+  "version": "1.0.5",
+  "url": "https://quranenc.com/en/browse/uzbek_rwwad/",
+  "oir": "oir-007593"
  }
 ]
