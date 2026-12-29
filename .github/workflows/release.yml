@@ -81,10 +81,12 @@ jobs:
         run: |
           mkdir sources
           grep -oE 'https://raw[^"]+/quran-morphology\.txt' rust/packs.rs | xargs curl -fsSL --retry 5 --output-dir sources -O
-          shelf=$(grep -oE 'https://raw[^"]+/data/' rust/packs.rs)
-          for f in $(grep -oE 'shelf!\("[a-z/]+\.json"' rust/packs.rs | cut -d'"' -f2); do
+          shelf=$(grep -oE 'https://raw[^"]+/openislamicrepo/[0-9a-f]{40}/' rust/packs.rs)
+          files=$(grep -oE 'shelf!\("[^"]+\.json"' rust/packs.rs | cut -d'"' -f2)
+          for f in $files; do
             curl -fsSL --retry 5 --output-dir sources -O "$shelf$f"
           done
+          test "$(ls sources | wc -l)" = 7
       - name: Engine
         env:
           QURANY_SOURCES: ${{ github.workspace }}/sources

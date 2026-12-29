@@ -4,7 +4,7 @@ build-backend = "maturin"
 
 [project]
 name = "qurany"
-version = "0.0.4"
+version = "0.0.5"
 description = "The Qur'an as a library and a command line: text, translations, search, tajweed, structure, statistics, memorising and khatm plans"
 readme = "README.md"
 license = "MIT AND CC-BY-3.0 AND CC-BY-4.0"

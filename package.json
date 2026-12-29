@@ -1,6 +1,6 @@
 {
   "name": "qurany-js",
-  "version": "0.0.4",
+  "version": "0.0.5",
   "description": "The Qur'an as a library and a command line: text, translations, search, tajweed, structure, statistics, memorising and khatm plans. Node and browser.",
   "type": "module",
   "main": "js/index.js",

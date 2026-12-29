@@ -1,6 +1,6 @@
 name: qurany
 description: The Qur'an core of qurany for Dart and Flutter - text, translations, search, tajweed, readings and roots through dart:ffi.
-version: 0.0.4
+version: 0.0.5
 repository: https://github.com/bayramkotan/qurany-core
 issue_tracker: https://github.com/bayramkotan/qurany-core/issues
 
