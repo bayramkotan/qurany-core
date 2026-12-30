@@ -1,6 +1,6 @@
 # qurany
 
-**The Qur'an as a library and a command line.** One Rust core with the text, 19 translations in 15 languages, search, tajweed marks, roots, grammar, 34 classical commentaries, other readings, the structure of the mushaf, statistics, a reading log, memorising and khatm plans. The same 533 commands from pip, npm and cargo, and nearly all of it works offline.
+**The Qur'an as a library and a command line.** One Rust core with the text, 19 translations in 15 languages, search, tajweed marks, roots, grammar, 34 classical commentaries, other readings, the structure of the mushaf, statistics, questions with their answers, a reading log, memorising and khatm plans. The same 543 commands from pip, npm and cargo, and nearly all of it works offline.
 
 [![PyPI](https://img.shields.io/pypi/v/qurany)](https://pypi.org/project/qurany/) [![npm](https://img.shields.io/npm/v/qurany-js)](https://www.npmjs.com/package/qurany-js) [![crates.io](https://img.shields.io/crates/v/qurany)](https://crates.io/crates/qurany)
 
@@ -26,6 +26,8 @@ qn tajweed 112                         recitation rules in colour
 qn word info الصلاة                    how often a word occurs, and where
 qn khatm plan --days 30                a khatm in 30 days
 qn hifz blanks 67:1-5 --percent 40     hide words while you memorise
+qn ask which surah has no basmala      the answer, and the ayah that shows it
+qn ask play --level easy               ten written questions, one after the other
 qn quiz next --in "juz 30"             which ayah comes next?
 qn read open 36                        turn the pages of the mushaf in the terminal
 qn quiz play --in "juz 30"             ten questions, one after the other
@@ -61,7 +63,8 @@ qn export html 18 --meal en --out kahf.html
 | `stats` `chart` | counts and comparisons, as tables and as charts |
 | `text` | recognise, verify and clean Arabic text; find references in a text; checksum of the original |
 | `ref` | turn any way of writing a place into ayahs and back; join, cut, split |
-| `khatm` `hifz` `quiz` | plans, spaced repetition, questions |
+| `ask` | 306 written questions on ten topics, in English and Turkish: ask in your own words, the question of the day, rounds, and those you missed come back |
+| `khatm` `hifz` `quiz` | plans, spaced repetition, questions made from the text |
 | `log` `bookmark` `note` `collection` | your reading, your places, your notes, your lists |
 | `date` | Hijri dates, Ramadan, special days (by calculation, a day more or less) |
 | `audio` | play, repeat, links, playlists |

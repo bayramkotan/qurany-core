@@ -273,10 +273,11 @@ pub fn info_review(q: &Q) -> Result {
     rows.extend(COMMANDS.iter().filter(|c| c.group == "hifz").map(|c| ("hifz", t("Memorising", "Ezber"), format!("qn hifz {}", c.name), t(c.en, c.tr).to_string())));
     rows.extend(super::grammar::TERMS.iter().map(|g| ("grammar", t("Grammar term", "Dilbilgisi terimi"), g.3.to_string(), t(g.1, g.2).replace('|', ", "))));
     rows.extend(crate::packs::tafsirs().iter().map(|x| ("tafsir", t("Commentary", "Tefsir"), x.ar.clone(), if tr { format!("{}, {}, {} {}", x.tr, x.author_tr, "ö.", x.died) } else { format!("{}, {}, d. {}", x.en, x.author_en, x.died) })));
+    rows.extend(super::ask::overview(q).into_iter().map(|(name, text)| ("ask", t("Question", "Soru"), name, text)));
     if let Some(kind) = q.get("kind") {
         rows.retain(|r| r.0 == kind);
         if rows.is_empty() {
-            return q.err("kind", "There are: tajweed, surah, name, sajda, hifz, grammar, tafsir.", "Olanlar: tajweed, surah, name, sajda, hifz, grammar, tafsir.");
+            return q.err("kind", "There are: tajweed, surah, name, sajda, hifz, grammar, tafsir, ask.", "Olanlar: tajweed, surah, name, sajda, hifz, grammar, tafsir, ask.");
         }
     }
     Ok(json!({ "count": rows.len(), "rows": rows.iter().map(|r| json!({ "kind": r.1, "about": r.2, "written": r.3 })).collect::<Vec<_>>(),

@@ -17,6 +17,8 @@ want "Bakara" "$("$qn" 2:255 --lang tr)"
 want "Yaseen" "$(printf 'surah info 36\r\nq\r\n' | "$qn" shell)"
 want "3/604" "$(printf 'n\nq\n' | "$qn" read open page 2)"
 want "2/2" "$(printf '1\n1\n' | "$qn" quiz play --n 2)"
+want "2/2" "$(printf '1\n1\n' | "$qn" ask play --n 2)"
+want "9:1" "$("$qn" ask which surah has no basmala)"
 
 # records
 "$qn" bookmark add 2:255 --label throne >/dev/null

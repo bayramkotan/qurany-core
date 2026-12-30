@@ -39,7 +39,7 @@ const LABELS: &[(&str, &str)] = &[
     ("written", "yazılışı"), ("root", "kök"), ("roots", "kökler"), ("lemma", "sözlük biçimi"), ("nouns", "isim"), ("verbs", "fiil"), ("different_forms", "farklı kelime biçimi"), ("past", "geçmiş zaman"),
     ("present", "şimdiki zaman"), ("in_first", "ilkinde"), ("in_second", "ikincisinde"), ("reading", "kıraat"), ("readings", "kıraatler"), ("hafs", "Hafs"), ("text_there", "o kıraatte"),
     ("ayahs_of_hafs", "Hafs'ta ayet"), ("joined", "birleşen ayet"), ("divided", "bölünen ayet"), ("port", "port"), ("piece", "parça"), ("pieces", "parçalar"), ("author", "müellif"), ("died", "vefat (hicrî)"), ("died_ce", "vefat (milâdî)"), ("which", "hangileri"), ("oir", "OIR"), ("oir_url", "OIR bağlantısı"),
-    ("tafsirs", "tefsirler"), ("address", "adres"), ("file", "dosya"),
+    ("tafsirs", "tefsirler"), ("address", "adres"), ("file", "dosya"), ("why", "açıklama"), ("others", "ötekiler"), ("topic", "konu"), ("questions", "soru"), ("easy", "kolay"), ("medium", "orta"), ("hard", "zor"), ("asked", "sorulan"), ("known", "bilinen"),
 ];
 
 impl Look {
@@ -200,18 +200,31 @@ impl Look {
             out.push(s("note").to_string() + "\n");
         }
         out.push(self.head(s("question")));
-        out.push(format!("{} {}", self.dim(s("ref")), s("text")).trim().to_string());
+        let text = format!("{} {}", self.dim(s("ref")), s("text")).trim().to_string();
+        if !s("text").is_empty() || !s("ref").is_empty() {
+            out.push(text);
+        }
         out.push(String::new());
         for (i, x) in o["options"].as_array().into_iter().flatten().enumerate() {
             let line = format!("{}) {}", i + 1, x.as_str().unwrap_or("").trim());
             let right = self.answer && o["answer"].as_u64() == Some(i as u64 + 1);
             out.push(if right { self.paint("1;32", &format!("{line}  ✓")) } else { line });
         }
+        if self.answer {
+            out.extend(self.reason(o).map(|r| format!("\n{r}")));
+        }
         if !self.answer && !s("again").is_empty() {
             out.push(String::new());
             out.push(self.dim(&format!("{}: {}", self.label("answer"), s("again"))));
         }
         out.join("\n")
+    }
+
+    /// Why an answer is right, and where it stands.
+    fn reason(&self, o: &Map<String, Value>) -> Option<String> {
+        let at = o.get("refs").map(|r| self.dim(&self.plain(r)));
+        let v: Vec<String> = o.get("why").map(|w| self.plain(w)).into_iter().chain(at).collect();
+        (!v.is_empty()).then(|| v.join("  "))
     }
 
     fn table(&self, a: &[Value]) -> String {

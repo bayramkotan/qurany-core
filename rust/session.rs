@@ -2,7 +2,7 @@
 //! A session is a JSON object; the host shows the text, reads a line and hands both back.
 use crate::data::quran;
 use crate::engine::{Command, Result, Q};
-use crate::ops::own;
+use crate::ops::{ask as written, own};
 use crate::{cli, text};
 use serde_json::{json, Map, Value};
 
@@ -20,11 +20,12 @@ fn quits(s: &str) -> bool {
 /// Goes on with a session; `line` is `None` when the reader closed the input.
 pub fn step(q: &Q, data: &Value, line: Option<&str>) -> Result {
     let Some(line) = line.filter(|l| !quits(l)) else {
-        return if q.cmd.group == "quiz" { score(q, data) } else { bye(q) };
+        return if matches!(q.cmd.group, "quiz" | "ask") { score(q, data) } else { bye(q) };
     };
     match (q.cmd.group, q.cmd.name) {
         ("read", _) => page(q, data, line),
         ("quiz", _) => answered(q, data, line),
+        ("ask", _) => told(q, data, line),
         _ => reviewed(q, data, line),
     }
 }
@@ -149,6 +150,72 @@ fn score(q: &Q, d: &Value) -> Result {
     let (n, r) = (d["i"].as_u64().unwrap_or(0), d["right"].as_u64().unwrap_or(0));
     let shown = q.say(&format!("{r} of {n}"), &format!("{n} soruda {r}"));
     Ok(json!({ "right_answers": shown, "percent": (r * 100).checked_div(n).unwrap_or(0) }))
+}
+
+// ---- the written questions: each answer comes with its reason and its ayahs
+
+pub fn ask_play(q: &Q) -> Result {
+    let n = q.within("n", Some(10), 1, 100)?;
+    begin(q, written::round(q, n, false)?)
+}
+pub fn ask_review(q: &Q) -> Result {
+    q.state()?;
+    let n = q.within("n", Some(20), 1, 100)?;
+    let ids = written::round(q, n, true)?;
+    if ids.is_empty() {
+        return Ok(json!({ "note": q.say("Nothing waits today. New ones: qn ask play", "Bugün bekleyen soru yok. Yenileri için: qn ask play") }));
+    }
+    begin(q, ids)
+}
+fn begin(q: &Q, ids: Vec<String>) -> Result {
+    if ids.is_empty() {
+        return written::none(q);
+    }
+    next(q, json!({ "queue": ids, "seed": q.rng()?.seed, "i": 0, "right": 0 }), None)
+}
+fn next(q: &Q, mut d: Value, note: Option<String>) -> Result {
+    let (i, n) = (d["i"].as_u64().unwrap_or(0), d["queue"].as_array().map_or(0, Vec::len));
+    let mut v = written::pose(q, d["queue"][i as usize].as_str().unwrap_or(""), d["seed"].as_u64().unwrap_or(0) + i)?;
+    let o = v.as_object_mut().unwrap();
+    for k in ["answer", "why", "refs"] {
+        d[k] = o.remove(k).unwrap_or(Value::Null);
+    }
+    d["options"] = o["options"].clone();
+    if let Some(n) = note {
+        o.insert("note".into(), json!(n));
+    }
+    let count = d["options"].as_array().map_or(4, Vec::len);
+    ask(q, format!("{}/{n}  [1-{count}, q] ", i + 1), d);
+    Ok(v)
+}
+fn told(q: &Q, d: &Value, line: &str) -> Result {
+    let count = d["options"].as_array().map_or(4, Vec::len);
+    let Some(x) = line.trim().parse::<u64>().ok().filter(|x| (1..=count as u64).contains(x)) else {
+        return next(q, d.clone(), Some(q.say(&format!("Write a number from 1 to {count}."), &format!("1 ile {count} arasında bir sayı yaz."))));
+    };
+    let mut d = d.clone();
+    let i = d["i"].as_u64().unwrap_or(0);
+    let answer = d["answer"].as_u64().unwrap_or(1);
+    written::mark(q, d["queue"][i as usize].as_str().unwrap_or(""), x == answer);
+    let mut note = if x == answer {
+        d["right"] = json!(d["right"].as_u64().unwrap_or(0) + 1);
+        q.say("✓ Right.", "✓ Doğru.")
+    } else {
+        let o = d["options"][answer as usize - 1].as_str().unwrap_or("").to_string();
+        q.say(&format!("✗ It was {answer}) {o}."), &format!("✗ Doğrusu {answer}) {o}."))
+    };
+    if let Some(w) = d["why"].as_str() {
+        note += &format!(" {w}");
+    }
+    if let Some(r) = d["refs"].as_array() {
+        note += &format!(" ({})", r.iter().filter_map(Value::as_str).collect::<Vec<_>>().join(", "));
+    }
+    d["i"] = json!(i + 1);
+    if i + 1 >= d["queue"].as_array().map_or(0, |a| a.len() as u64) {
+        let v = score(q, &d)?;
+        return Ok(json!({ "verdict": note, "right_answers": v["right_answers"], "percent": v["percent"] }));
+    }
+    next(q, d, Some(note))
 }
 
 // ---- reviewing what was memorised

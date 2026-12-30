@@ -250,8 +250,10 @@ impl Q<'_> {
         let fresh = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_micros() as u64);
         #[cfg(target_arch = "wasm32")]
         let fresh = self.params.get("entropy").and_then(Value::as_u64).unwrap_or_else(|| self.now());
-        let seed = seed.unwrap_or(fresh % 1_000_000);
-        Ok(Rng { seed, state: seed })
+        Ok(self.rng_of(seed.unwrap_or(fresh % 1_000_000)))
+    }
+    pub fn rng_of(&self, seed: u64) -> Rng {
+        Rng { seed, state: seed }
     }
     /// An ayah with its translations, as every command returns it.
     pub fn ayah(&self, i: usize, meals: &[(MealInfo, Arc<Meal>)]) -> Value {

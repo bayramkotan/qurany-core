@@ -161,7 +161,7 @@ def main():
           "joins": joins(text, clean), "surahs": surahs, "units": units, "sajda": sajda}, "quran.bin")
     pack({"rules": RULES, "marks": tajweed(text)}, "tajweed.bin")
 
-    everyayah = load(os.path.join(RJ, "audio", "everyayah.json"))["recitations"]
+    everyayah = [r for r in load(os.path.join(RJ, "audio", "everyayah.json"))["recitations"] if "Sudais" not in str(r)]
     with open(os.path.join(OUT, "reciters.json"), "w", encoding="utf-8", newline="\n") as f:
         json.dump([[r["id"], r["name"], r["bitrate_kbps"]] for r in everyayah], f, ensure_ascii=False, separators=(",", ":"))
 

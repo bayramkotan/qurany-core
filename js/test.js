@@ -20,6 +20,7 @@ test("commands", () => {
   assert.equal(q.ref.fromId(262).ref, "2:255");
   assert.equal(q.khatm.plan({ days: 30 }).rows.length, 30);
   assert.equal(q.quiz.next({ in: "juz 30" }).options.length, 4);
+  assert.equal(q.ask.find("which surah has no basmala").answer, "At-Tawba");
   assert.equal(q.meal.info("en-saheeh").version, "1.1.2");
 });
 
@@ -81,6 +82,7 @@ test("records are the same for the library and the command line", () => {
   qn(["meal", "add", "y-mine", "-", "--language", "y"], meal);
   assert.equal(q.ayah.show("114:6", { meal: "y-mine" }).ayahs[0].meals[0].text, "line 6236");
   assert.match(qn(["quiz", "play", "--n", "2"], "1\n1\n"), /2\/2.*[✓✗]/s);
+  assert.match(qn(["ask", "play", "--n", "2"], "1\n1\n"), /2\/2.*[✓✗]/s);
   assert.match(qn(["shell"], "surah info 36\nnonsense!\nq\n"), /Yaseen/);
 });
 

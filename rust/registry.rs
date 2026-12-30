@@ -1,6 +1,6 @@
 //! Every group, command and option. Help, completion, the CLI and the libraries all read this table.
 use crate::engine::Command;
-use crate::ops::{act, count, date, explore, find, grammar, names, own, plan, quote, read, readings, roots, seek, tafsir, tools};
+use crate::ops::{act, ask, count, date, explore, find, grammar, names, own, plan, quote, read, readings, roots, seek, tafsir, tools};
 use crate::{serve, session};
 
 pub struct Group {
@@ -64,6 +64,7 @@ pub const GROUPS: &[Group] = &[
     g("ref", "yer", "parse", "Work with references", "Ayet yerleriyle çalış"),
     g("khatm", "hatim", "plan", "Khatm plans", "Hatim planları"),
     g("hifz", "ezber", "blanks", "Memorising", "Ezber"),
+    g("ask", "sor", "find", "Questions about the Qur'an and their answers", "Kur'an hakkında sorular ve cevapları"),
     g("quiz", "soru", "next", "Questions to test yourself", "Kendini sınama soruları"),
     g("log", "günlük", "today", "Your reading log, goal and streak", "Okuma günlüğün, hedefin, serin"),
     g("bookmark", "yerimi", "list", "Your bookmarks", "Yer imlerin"),
@@ -103,6 +104,8 @@ pub const OPTIONS: &[Opt] = &[
     o("answer", "a", false, "show the answer", "cevabı göster"),
     o("not", "", true, "a word that must not occur", "geçmemesi gereken kelime"),
     o("kind", "k", true, "which kind, see the kinds or quiz help", "hangi tür"),
+    o("topic", "", true, "surahs, ayahs, stories, sayings, duas, nature, hereafter, facts, terms or meanings", "sureler, bilinen ayetler, kıssalar, kim söyledi, dualar, tabiat, âhiret, sayılar, terimler ya da sure adları"),
+    o("level", "", true, "easy, medium or hard", "kolay, orta ya da zor"),
     o("label", "", true, "a name for it", "ona vereceğin ad"),
     o("grade", "g", true, "again, hard, good or easy", "yeniden, zor, iyi ya da kolay"),
     o("year", "", true, "Hijri year, as 1448", "hicrî yıl, 1448 gibi"),
@@ -155,7 +158,7 @@ pub const TURKISH: &[(&str, &str)] = &[
     ("similar", "benzer"), ("sources", "kaynaklar"), ("special", "özelgünler"), ("spell", "hecele"), ("spellings", "yazılışlar"), ("split", "böl"), ("start", "başlat"),
     ("starts", "başlayan"), ("stats", "istatistik"), ("status", "durum"), ("steps", "adımlar"), ("streak", "seri"), ("strip", "arındır"), ("suffix", "sonek"),
     ("suggest", "öner"), ("surah", "sure"), ("surahs", "sureler"), ("table", "tablo"), ("text", "metin"), ("time", "süre"), ("timeline", "zaman"), ("tip", "ipucu"),
-    ("today", "bugün"), ("together", "birlikte"), ("top", "sık"), ("undo", "geri"), ("unique", "özgün"), ("unset", "kaldır"), ("update", "güncelle"), ("url", "adres"), ("verify", "doğrula"),
+    ("today", "bugün"), ("together", "birlikte"), ("topics", "konular"), ("top", "sık"), ("undo", "geri"), ("unique", "özgün"), ("unset", "kaldır"), ("update", "güncelle"), ("url", "adres"), ("verify", "doğrula"),
     ("week", "hafta"), ("where", "nerede"), ("with", "ayetli"), ("without", "olmadan"), ("word", "kelime"), ("words", "kelimeler"), ("year", "yıl"),
 ];
 pub fn turkish(name: &str) -> Option<&'static str> {
@@ -585,6 +588,16 @@ commands! {
     "hifz" "endings" "ref..." "n" act::hifz_endings, "How each ayah ends", "Her ayetin sonu", "hifz endings 78:1-10";
     "hifz" "shuffle" "ref..." "seed answer" act::hifz_shuffle, "Put the ayahs in order", "Ayetleri sıraya koy", "hifz shuffle 91:1-6";
     "hifz" "cards" "ref..." "" act::hifz_cards, "Front and back: an ayah and the next", "Ön ve arka yüz: ayet ve ardındaki", "hifz cards 91";
+    "ask" "find" "query..." "meal limit" ask::ask_find, "Ask in your own words", "Kendi sözünle sor", "ask which surah has no basmala";
+    "ask" "day" "" "date answer" ask::ask_day, "The question of the day", "Günün sorusu", "ask day";
+    "ask" "random" "" "topic level seed answer" ask::ask_random, "A question by chance", "Rastgele bir soru", "ask random --topic duas";
+    "ask" "play" "" "topic level n seed" session::ask_play, "Ten questions with their answers and ayahs", "On soru, cevapları ve ayetleriyle", "ask play --level easy";
+    "ask" "review" "" "topic level n seed" session::ask_review, "Those you missed, when they are due", "Bilemediklerin, zamanı gelince", "ask review";
+    "ask" "list" "" "topic level limit" ask::ask_list, "Read them with their answers", "Cevaplarıyla oku", "ask list --topic stories";
+    "ask" "show" "id" "meal" ask::ask_show, "One of them, with its ayah", "Biri, ayetiyle", "ask show no-basmala";
+    "ask" "topics" "" "" ask::ask_topics, "The topics", "Konular", "ask topics";
+    "ask" "stats" "" "" ask::ask_stats, "How many you know", "Kaçını biliyorsun", "ask stats";
+    "ask" "reset" "" "yes" ask::ask_reset, "Forget how it went", "Kaydı sıfırla", "ask reset --yes";
     "quiz" "next" "" "in seed answer" plan::quiz_next, "Which ayah comes next?", "Hangi ayet gelir?", "quiz next --in \"juz 30\"";
     "quiz" "surah" "" "in seed answer" plan::quiz_surah, "Which surah is it from?", "Hangi sureden?", "quiz surah --in \"juz 30\"";
     "quiz" "missing" "" "in seed answer" plan::quiz_missing, "Which word is missing?", "Hangi kelime eksik?", "quiz missing --in \"juz 30\"";

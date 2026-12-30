@@ -89,6 +89,8 @@ def test_broken_records_are_left_alone(tmp_path):
 def test_conversations(tmp_path):
     out = qn("quiz", "play", "--n", "2", input="1\n1\n").stdout
     assert "2/2" in out and "of 2" in out
+    out = qn("ask", "play", "--n", "2", input="1\n1\n").stdout
+    assert "2/2" in out and "of 2" in out
     assert "Yaseen" in qn("shell", input="surah info 36\nq\n").stdout
     qn("112", "--format", "csv", "--out", str(tmp_path / "x.csv"))
     assert (tmp_path / "x.csv").read_text("utf-8").count("\n") == 5

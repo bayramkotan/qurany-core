@@ -146,6 +146,74 @@ fn plans() {
 }
 
 #[test]
+fn written_questions() {
+    let all = ok("ask.list", json!({ "limit": 0 }));
+    let rows = all["rows"].as_array().unwrap();
+    assert!(rows.len() > 300);
+    let mut ids: Vec<&str> = rows.iter().map(|r| r["id"].as_str().unwrap()).collect();
+    ids.sort();
+    ids.dedup();
+    assert_eq!(ids.len(), rows.len());
+    let topics = ok("ask.topics", json!({}));
+    assert_eq!(topics["rows"].as_array().unwrap().iter().map(|t| t["questions"].as_u64().unwrap()).sum::<u64>() as usize, rows.len());
+    let raw: Vec<Value> = serde_json::from_str(include_str!("../data/ask.json")).unwrap();
+    for w in &raw {
+        let id = w["id"].as_str().unwrap();
+        let count = ["surahs", "numbers", "options"].iter().filter_map(|k| w[*k].as_array()).map(Vec::len).collect::<Vec<_>>();
+        assert_eq!(count, [4], "{id}");
+        // an answer that is a surah is the surah of the ayah that shows it
+        if let (Some(s), Some(i)) = (w["surahs"][0].as_u64(), w["at"][0].as_u64()) {
+            assert_eq!(quran().ayahs[i as usize].surah as u64, s, "{id}");
+        }
+        for lang in ["en", "tr"] {
+            let v = ok("ask.show", json!({ "id": id, "lang": lang, "meal": "none" }));
+            assert!(!v["question"].as_str().unwrap().contains('{') && !v["answer"].as_str().unwrap().is_empty(), "{id}");
+            assert!(w.get("note").is_none() || !v["why"].as_str().unwrap().is_empty(), "{id}");
+        }
+    }
+    for (lang, query, id) in [("tr", "besmelesiz sure", "no-basmala"), ("tr", "Hangi surede besmele yoktur?", "no-basmala"), ("tr", "en kısa sure hangisi", "shortest"), ("tr", "en uzun sure", "longest"), ("tr", "Emenerasulu hangi surede vardır", "amanar-rasul"),
+        ("tr", "ayetel kürsi", "kursi"), ("en", "which surah has no basmala", "no-basmala"), ("en", "Who was swallowed by a fish?", "fish"), ("en", "besmelesiz sure", "no-basmala"), ("tr", "which surah has no basmala", "no-basmala")] {
+        assert_eq!(ok("ask.find", json!({ "query": query, "lang": lang }))["id"], id, "{query}");
+    }
+    assert_eq!(run("ask.find", &json!({ "query": "hangi sure" })).unwrap_err().code, "found");
+    assert_eq!(run("ask.list", &json!({ "topic": "x" })).unwrap_err().code, "topic");
+    // the same question all day, another one tomorrow
+    let day = |d: &str| ok("ask.day", json!({ "date": d }));
+    assert_eq!(day("2026-12-31"), day("2026-12-31"));
+    assert_ne!(day("2026-12-31")["id"], day("2027-01-01")["id"]);
+    assert!(!qn("ask day --date 2026-12-31", "tr").text.contains('✓'));
+}
+
+#[test]
+fn written_questions_come_back() {
+    let day = 86400 * 20000;
+    let mut h = Host { state: Some(json!({})), ..Host::default() };
+    let first = json!({ "now": day, "n": 2, "seed": 3 });
+    run_with("ask.play", &first, &mut h).unwrap();
+    let mut a = h.ask.take().unwrap();
+    // the first is missed, the second known
+    let right = a["session"]["data"]["answer"].as_u64().unwrap();
+    a["session"]["with"]["now"] = json!(day);
+    let text = reply(&a["session"], Some(&(right % 4 + 1).to_string()), "en", false, &mut h).text;
+    assert!(text.contains('✗'), "{text}");
+    let mut a = h.ask.take().unwrap();
+    a["session"]["with"]["now"] = json!(day);
+    let right = a["session"]["data"]["answer"].to_string();
+    let text = reply(&a["session"], Some(&right), "en", false, &mut h).text;
+    assert!(text.contains("1 of 2"), "{text}");
+    let s = h.state.clone().unwrap();
+    assert_eq!(s["asks"].as_object().unwrap().len(), 2);
+    assert_eq!(s["asks"].as_object().unwrap().values().filter(|x| x["known"] == 1).count(), 1);
+    // the missed one waits the next day, the known one three days
+    let mut review = |days: i64| {
+        h.ask = None;
+        let v = run_with("ask.review", &json!({ "now": day + 86400 * days, "seed": 3 }), &mut h).unwrap();
+        (v.get("question").is_some(), h.ask.take().map_or(0, |a| a["session"]["data"]["queue"].as_array().unwrap().len()))
+    };
+    assert_eq!(review(0).1 + review(1).1 * 10 + review(9).1 * 100, 210);
+}
+
+#[test]
 fn quizzes_hide_and_know_the_answer() {
     for (kind, seed) in ["next", "surah", "missing", "meal", "juz"].iter().flat_map(|k| (0..40).map(move |s| (k, s))) {
         let v = ok(&format!("quiz.{kind}"), json!({ "seed": seed, "in": "juz 30" }));
