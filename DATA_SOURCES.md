@@ -22,6 +22,10 @@ The MIT licence covers the code. The texts in `data/` keep their owners' terms, 
 
 **Recitations.** Only links to <https://everyayah.com>; no sound file is included.
 
-**Records in the Open Islamic Repo.** The Arabic text and the other readings: [oir-000137](https://openislamicrepo.com/oir-000137). The translations: [oir-007593](https://openislamicrepo.com/oir-007593). Versions are those of 27 December 2026.
+**Grammar, fetched on request.** The same file of the Quranic Arabic Corpus, under the same licence: `qn grammar get` keeps every part of every word with its class, tense, person, number and case. The English and Turkish names of the terms are ours.
+
+**Commentaries, fetched when they are read.** 34 Arabic commentaries whose authors died before 1375 AH, from the [Open Islamic Repo](https://openislamicrepo.com), which took them from [spa5k/tafsir_api](https://github.com/spa5k/tafsir_api) (MIT, as stated there). `data/tafsirs.json` lists them with their records. None of their text is part of this package; each surah comes from a fixed commit and is compared with its git object id. The wording is not changed: an explanation that the source repeats under several ayahs stands once here, with its first and last ayah.
+
+**Records in the Open Islamic Repo.** The Arabic text: [oir-000137.ar.4](https://openislamicrepo.com/oir-000137.ar.4). The other readings: [oir-000137](https://openislamicrepo.com/oir-000137). The translations: [oir-007593](https://openislamicrepo.com/oir-007593). Versions are those of 29 December 2026.
 
 The Arabic text was fetched through [risan/quran-json](https://github.com/risan/quran-json), the translations through the [Open Islamic Repo](https://github.com/openislamicrepo/openislamicrepo). `tools/build_data.py` rebuilds the text, `tools/build_meals.py` the translations and the catalog.

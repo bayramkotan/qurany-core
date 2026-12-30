@@ -1,6 +1,6 @@
 # qurany
 
-**The Qur'an as a library and a command line.** One Rust core with the text, 19 translations in 15 languages, search, tajweed marks, roots and other readings, the structure of the mushaf, statistics, a reading log, memorising and khatm plans. The same 510 commands from pip, npm and cargo, and nearly all of it works offline.
+**The Qur'an as a library and a command line.** One Rust core with the text, 19 translations in 15 languages, search, tajweed marks, roots, grammar, 34 classical commentaries, other readings, the structure of the mushaf, statistics, a reading log, memorising and khatm plans. The same 533 commands from pip, npm and cargo, and nearly all of it works offline.
 
 [![PyPI](https://img.shields.io/pypi/v/qurany)](https://pypi.org/project/qurany/) [![npm](https://img.shields.io/npm/v/qurany-js)](https://www.npmjs.com/package/qurany-js) [![crates.io](https://img.shields.io/crates/v/qurany)](https://crates.io/crates/qurany)
 
@@ -30,6 +30,8 @@ qn quiz next --in "juz 30"             which ayah comes next?
 qn read open 36                        turn the pages of the mushaf in the terminal
 qn quiz play --in "juz 30"             ten questions, one after the other
 qn root رحم                            every word of a root (after: qn root get)
+qn grammar of 1:5                      what every word is (after: qn grammar get)
+qn tafsir 112 --tafsir ibn-kathir      a classical commentary, in Arabic
 qn reading compare 1:4                 the ayah in other readings (after: qn reading get warsh)
 qn name info musa                      a prophet, place or people, and where they are named
 qn khatm start --days 30               keep a khatm; qn khatm today, qn khatm done
@@ -49,9 +51,11 @@ qn export html 18 --meal en --out kahf.html
 | `search` | word beginnings, whole words, phrases, near each other, without a word, patterns, what occurs together, misspelt words |
 | `word` `letter` `sign` | frequency, places, forms, neighbours, first and last, words that occur once |
 | `root` | roots: every word from them, dictionary forms, verb forms I to X, two roots together |
+| `grammar` | noun, verb or particle, tense, person, case; find ayahs by them; the forms of a verb |
 | `name` | prophets, places, peoples, books and others, with every ayah that names them |
 | `abjad` | the number value of letters |
 | `meal` | translations: compare, statistics, differences; fetch 107 more, add your own |
+| `tafsir` | 34 commentaries, al-Tabari to al-Qasimi: read, compare the beginnings, quote with source, search |
 | `reading` | the readings of Nafi, Abu Amr and Shubah beside Hafs, and the Indo-Pak script |
 | `tajweed` | 18 rules, marked letter by letter |
 | `stats` `chart` | counts and comparisons, as tables and as charts |
@@ -78,7 +82,7 @@ qn 112 --template '{ref}: {text}' --copy
 
 `--format` knows text, plain, json, jsonl, csv, tsv, md, yaml, html, refs and count. A lone `-` reads from a pipe.
 
-**Your records** (bookmarks, notes, log, plans, settings) are one JSON file on your computer, `qn config path` says where. `qn config export` and `qn config import` move them. Nothing is sent anywhere; the network is used only for `update`, `meal get`, `reading get`, `root get` and `audio`.
+**Your records** (bookmarks, notes, log, plans, settings) are one JSON file on your computer, `qn config path` says where. `qn config export` and `qn config import` move them. Nothing is sent anywhere; the network is used only for `update`, `meal get`, `reading get`, `root get`, `grammar get`, `tafsir` and `audio`.
 
 The interface is English and Turkish. Turkish group names work too: `qn ara niyet`, `qn sure kehf`, `qn cüz 30`, `qn hatim`.
 
@@ -164,6 +168,34 @@ A search without `--meal` looks in the translation of your interface language. W
 
 In a program, `qurany.add_meal(id, lang, name, text)` in Python, `addMeal({ id, lang, name, text })` in JavaScript and `qurany::add_meal` in Rust take 6236 strings in mushaf order. Every command that knows `--meal` then works with it.
 
+## Commentaries
+
+34 commentaries in Arabic, divided by ayahs, from the Open Islamic Repo. A surah is fetched when you first read it, compared with its checksum and kept.
+
+```
+qn tafsir 2:255                        al-Jalalayn, the shortest
+qn tafsir 2:255 --tafsir tabari        another; qn config set tafsir tabari keeps it that way
+qn tafsir brief 1:5 --tafsir ibn-kathir,razi,qurtubi --n 30
+qn tafsir cite 94:5                    a quotation with author, year and record
+qn tafsir get jalalayn                 the whole of one, 114 surahs
+qn tafsir search الصبر                 in everything that is here
+```
+
+Where a commentary explains several ayahs at once, the answer names them together. al-Baydawi, Ibn Abi Hatim and the shorter work of al-Wahidi are not complete in the source; `qn tafsir info` says which surahs there are.
+
+## Grammar
+
+```
+qn grammar get                         once; the roots come along
+qn grammar of 1:5                      every part of every word
+qn grammar find 'command plural' --in 2
+qn grammar words 'verb passive'        which verbs, how often
+qn grammar conjugate علم               the forms that occur
+qn grammar stats yasin                 nouns and verbs, tenses, persons, cases
+```
+
+Terms can be written in English, Turkish or Arabic and joined freely; `qn grammar kinds` lists them.
+
 ## Roots and other readings
 
 Both are fetched once, on request, because they are large and keep their own terms.
@@ -188,7 +220,7 @@ A place is always written in the numbering of Hafs; where the other mushaf count
 
 The Arabic is the Tanzil Uthmani text, letter for letter, in the numbering of Hafs. The tests put it back together and compare it with the original, and `qn text checksum` lets you do the same. Words are counted as Tanzil separates them, 77 433 in all; other editions divide a few words differently.
 
-Every text names its record in the [Open Islamic Repo](https://openislamicrepo.com): [oir-000137](https://openislamicrepo.com/oir-000137) for the Arabic and the other readings, [oir-007593](https://openislamicrepo.com/oir-007593) for the translations. `qn info sources` and `qn meal info tr-ozek` show it.
+Every text names its record in the [Open Islamic Repo](https://openislamicrepo.com): [oir-000137](https://openislamicrepo.com/oir-000137) for the Arabic and the other readings, [oir-007593](https://openislamicrepo.com/oir-007593) for the translations, one record for each commentary. Every edition has an id of its own, as `oir-007593.tr.3` for Ali Özek; `qn info sources`, `qn meal info tr-ozek` and `qn tafsir list` show them.
 
 ## Licence
 

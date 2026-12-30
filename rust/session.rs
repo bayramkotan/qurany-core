@@ -90,7 +90,7 @@ fn page(q: &Q, d: &Value, line: &str) -> Result {
 // ---- the quiz
 
 /// Those after `mixed` need something fetched and are only asked by name.
-const KINDS: [&str; 15] = ["next", "surah", "missing", "meal", "juz", "previous", "tajweed", "page", "place", "count", "first", "name", "order", "mixed", "root"];
+const KINDS: [&str; 16] = ["next", "surah", "missing", "meal", "juz", "previous", "tajweed", "page", "place", "count", "first", "name", "order", "mixed", "root", "grammar"];
 const MIXED: usize = 13;
 
 pub fn quiz_play(q: &Q) -> Result {

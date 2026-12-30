@@ -1,6 +1,6 @@
 //! Every group, command and option. Help, completion, the CLI and the libraries all read this table.
 use crate::engine::Command;
-use crate::ops::{act, count, date, explore, find, names, own, plan, quote, read, readings, roots, seek, tools};
+use crate::ops::{act, count, date, explore, find, grammar, names, own, plan, quote, read, readings, roots, seek, tafsir, tools};
 use crate::{serve, session};
 
 pub struct Group {
@@ -49,11 +49,13 @@ pub const GROUPS: &[Group] = &[
     g("search", "ara", "text", "Search translations or the Arabic text", "Mealde ya da Arapça metinde ara"),
     g("word", "kelime", "info", "Words of the Arabic text", "Arapça metnin kelimeleri"),
     g("root", "kök", "info", "Roots, dictionary forms, verb forms", "Kökler, sözlük biçimleri, fiil bâbları"),
+    g("grammar", "dilbilgisi", "of", "What every word is: noun, verb, tense, case", "Her kelime nedir: isim, fiil, zaman, irab"),
     g("letter", "harf", "info", "Letters of the Arabic text", "Arapça metnin harfleri"),
     g("sign", "hareke", "list", "Vowel and reading signs", "Harekeler ve okuma işaretleri"),
     g("abjad", "ebced", "of", "The number value of letters", "Harflerin sayı değeri"),
     g("name", "isim", "list", "Prophets, places, peoples and other names", "Peygamber, yer, kavim ve başka adlar"),
     g("meal", "tercüme", "list", "Translations", "Mealler"),
+    g("tafsir", "tefsir", "show", "34 classical commentaries, in Arabic", "34 klasik tefsir, Arapça"),
     g("reading", "kıraat", "list", "Other readings beside Hafs, and the Indo-Pak script", "Hafs dışındaki kıraatler ve Hint-Pakistan yazımı"),
     g("tajweed", "tecvid", "show", "Recitation rules, marked in the text", "Tecvid kuralları, metin üzerinde"),
     g("stats", "istatistik", "quran", "Counts and comparisons", "Sayılar ve karşılaştırmalar"),
@@ -112,6 +114,7 @@ pub const OPTIONS: &[Opt] = &[
     o("yes", "y", false, "do not ask again", "tekrar sormadan yap"),
     o("check", "", false, "only look, install nothing", "yalnız bak, bir şey kurma"),
     o("reading", "", true, "which readings: warsh, qalun, duri, susi, shubah, indopak", "hangi kıraat: warsh, qalun, duri, susi, shubah, indopak"),
+    o("tafsir", "", true, "which commentaries: jalalayn, ibn-kathir, tabari …", "hangi tefsir: jalalayn, ibn-kathir, tabari …"),
     o("where", "w", true, "only rows like: ayahs>100, revealed=Mecca, name~nur", "yalnız şunlar: ayet>100, indiği yer=Mekke, ad~nur"),
     o("sort", "s", true, "order by a column", "bir sütuna göre sırala"),
     o("desc", "", false, "the other way round", "tersten"),
@@ -138,7 +141,7 @@ pub const TURKISH: &[(&str, &str)] = &[
     ("forms", "biçimler"), ("friday", "cuma"), ("fuzzy", "yaklaşık"), ("get", "getir"), ("goal", "hedef"), ("grade", "not"), ("gregorian", "miladi"), ("group", "grup"),
     ("groups", "gruplar"), ("growth", "artış"), ("history", "geçmiş"), ("id", "numara"), ("from-id", "numaradan"), ("import", "yükle"), ("in", "içinde"),
     ("index", "dizin"), ("info", "bilgi"), ("initials", "başharfler"), ("invert", "tersi"), ("joins", "geçişler"), ("kinds", "türler"), ("label", "etiket"),
-    ("languages", "diller"), ("lemmas", "sözlük"), ("number", "sayısı"), ("numbers", "sayılar"), ("once", "birkez"), ("root", "kök"), ("verbs", "fiiller"), ("last", "son"), ("later", "sonrakiler"), ("left", "kalan"), ("length", "uzunluk"), ("lengths", "uzunluklar"), ("letters", "harfler"),
+    ("languages", "diller"), ("lemmas", "sözlük"), ("brief", "kısaca"), ("conjugate", "çekim"), ("grammar", "dilbilgisi"), ("number", "sayısı"), ("numbers", "sayılar"), ("once", "birkez"), ("root", "kök"), ("verbs", "fiiller"), ("last", "son"), ("later", "sonrakiler"), ("left", "kalan"), ("length", "uzunluk"), ("lengths", "uzunluklar"), ("letters", "harfler"),
     ("link", "bağlantı"), ("list", "liste"), ("longest", "uzunlar"), ("mark", "işaretle"), ("marks", "işaretler"), ("meccan", "mekki"), ("medinan", "medeni"),
     ("merge", "birleştir"), ("middle", "orta"), ("minus", "çıkar"), ("missing", "eksik"), ("month", "ay"), ("months", "aylar"), ("name", "ad"), ("names", "adlar"),
     ("near", "yakın"), ("neighbors", "komşular"), ("next", "sonraki"), ("normalize", "düzelt"), ("notes", "dipnotlar"), ("of", "hangi"), ("on", "üzerine"),
@@ -388,6 +391,16 @@ commands! {
     "root" "random" "" "in seed" roots::random, "A random root", "Rastgele bir kök", "root random";
     "root" "get" "" "" roots::get, "Fetch the roots, once (6 MB)", "Kökleri bir kez indir (6 MB)", "root get";
     "root" "remove" "" "" roots::remove, "Remove them again", "Yeniden kaldır", "root remove";
+    "grammar" "of" "ref..." "" grammar::of, "Every part of every word", "Her kelimenin her parçası", "grammar of 1:5";
+    "grammar" "kinds" "" "in" grammar::kinds, "All terms, and how often they occur", "Bütün terimler, kaç kez geçtikleri", "grammar kinds --in 1";
+    "grammar" "find" "kinds..." "meal in limit" grammar::find, "Ayahs with words of a kind", "O türden kelime geçen ayetler", "grammar find 'command plural' --in 2 --limit 3";
+    "grammar" "words" "kinds..." "in limit" grammar::words, "Which words are of a kind", "O türden kelimeler", "grammar words 'verb passive' --limit 10";
+    "grammar" "surahs" "kinds..." "in" grammar::surahs, "A kind, surah by surah", "Bir tür, sure sure", "grammar surahs command";
+    "grammar" "stats" "ref?..." "" grammar::stats, "Nouns, verbs, tenses, persons in a passage", "Bir bölümde isim, fiil, zaman, şahıs", "grammar stats yasin";
+    "grammar" "conjugate" "verb..." "in" grammar::conjugate, "The forms of a verb that occur", "Bir fiilin geçen çekimleri", "grammar conjugate علم";
+    "grammar" "random" "" "in seed" grammar::random, "A random word, explained", "Rastgele bir kelime, açıklamalı", "grammar random";
+    "grammar" "get" "" "" grammar::get, "Fetch the grammar, once (6 MB)", "Dilbilgisi verisini bir kez indir (6 MB)", "grammar get";
+    "grammar" "remove" "" "" grammar::remove, "Remove it again", "Yeniden kaldır", "grammar remove";
     "letter" "info" "letter" "in" find::letter_info, "How often a letter occurs", "Bir harf kaç kez geçer", "letter ق --in 50";
     "letter" "list" "" "in" find::letter_list, "All letters by frequency", "Sıklığa göre bütün harfler", "letter list --in 36";
     "letter" "surahs" "letter" "" find::letter_surahs, "Surah by surah", "Sure sure", "letter surahs ن";
@@ -437,6 +450,17 @@ commands! {
     "meal" "longest" "" "meal in limit" explore::meal_longest, "Where it needs most words", "En uzun anlattığı ayetler", "meal longest --meal tr";
     "meal" "shortest" "" "meal in limit" explore::meal_shortest, "Where it needs fewest", "En kısa anlattığı ayetler", "meal shortest --meal tr";
     "meal" "random" "" "meal in seed" explore::meal_random, "A random ayah in translation", "Rastgele bir ayetin meali", "meal random";
+    "tafsir" "show" "ref..." "tafsir" tafsir::show, "What a commentary says", "Tefsir ne diyor", "tafsir 112 --tafsir jalalayn";
+    "tafsir" "brief" "ref..." "tafsir n" tafsir::brief, "Only the beginnings, for several at once", "Yalnız başları, birkaçı bir arada", "tafsir brief 112:1 --tafsir jalalayn --n 20";
+    "tafsir" "lengths" "ref..." "tafsir" tafsir::lengths, "How much each says", "Hangisi ne kadar yazmış", "tafsir lengths 112 --tafsir jalalayn";
+    "tafsir" "cite" "ref..." "tafsir n" tafsir::cite, "A quotation with its source", "Kaynağıyla alıntı", "tafsir cite 112:1";
+    "tafsir" "search" "query..." "tafsir in limit" tafsir::search, "Search those that are here", "İndirilenlerde ara", "tafsir search الصمد --in 112";
+    "tafsir" "random" "" "tafsir in seed" tafsir::random, "A random remark", "Rastgele bir açıklama", "tafsir random --in 112";
+    "tafsir" "list" "" "" tafsir::list, "All 34, with their authors", "34 tefsirin hepsi", "tafsir list";
+    "tafsir" "info" "id" "" tafsir::info, "Author, year, surahs, source", "Müellif, yıl, sureler, kaynak", "tafsir info tabari";
+    "tafsir" "own" "" "" tafsir::own, "What is here", "Buradakiler", "tafsir own";
+    "tafsir" "get" "id ref?..." "" tafsir::get, "Fetch a whole one, or some surahs", "Tamamını ya da birkaç sureyi indir", "tafsir get jalalayn 112";
+    "tafsir" "remove" "id" "" tafsir::remove, "Remove one", "Birini kaldır", "tafsir remove jalalayn";
     "reading" "list" "" "" readings::list, "All readings, and which are here", "Bütün kıraatler, hangileri burada", "reading list";
     "reading" "get" "id" "" readings::get, "Fetch one, once", "Birini bir kez indir", "reading get warsh";
     "reading" "show" "ref..." "reading" readings::show, "Read in another reading", "Başka bir kıraatte oku", "reading show 1 --reading warsh";
@@ -573,6 +597,7 @@ commands! {
     "quiz" "place" "" "in seed answer" act::quiz_place, "Mecca or Medina?", "Mekke mi, Medine mi?", "quiz place --in \"juz 30\"";
     "quiz" "count" "" "in seed answer" act::quiz_count, "How many ayahs?", "Kaç ayet?", "quiz count --in \"juz 30\"";
     "quiz" "first" "" "in seed answer" act::quiz_first, "How does it begin?", "Nasıl başlar?", "quiz first --in \"juz 30\"";
+    "quiz" "grammar" "" "in seed answer" grammar::quiz, "What is this word?", "Bu kelime nedir?", "quiz grammar --in \"juz 30\"";
     "quiz" "root" "" "in seed answer" roots::quiz, "Which root is it from?", "Hangi kökten?", "quiz root --in \"juz 30\"";
     "quiz" "name" "" "in seed answer" act::quiz_name, "What does the name mean?", "Adı ne demek?", "quiz name --in \"juz 30\"";
     "quiz" "order" "" "in seed answer" act::quiz_order, "Which came first?", "Hangisi önce indi?", "quiz order --in \"juz 30\"";
@@ -644,6 +669,7 @@ commands! {
     "date" "between" "dates..." "" date::between, "Days between two dates", "İki tarih arası", "date between 2027-02-08, 2027-03-09";
     "info" "about" "" "" tools::info_about, "Version and size", "Sürüm ve kapsam", "info";
     "info" "sources" "" "" tools::info_sources, "Where everything comes from", "Her şeyin kaynağı", "info sources";
+    "info" "review" "" "kind" tools::info_review, "Every text written by hand here, for a scholar to check", "Burada elle yazılmış bütün metinler, bir hocanın denetlemesi için", "info review --kind tajweed";
     "info" "update" "" "check" tools::info_update, "Bring the newest version; short: qn update", "En yeni sürümü kur; kısası: qn update", "info update --check";
     "info" "commands" "group?" "" tools::info_commands, "Every command", "Bütün komutlar", "info commands search";
     "info" "find" "query..." "" tools::info_find, "Find a command by what it does", "Ne yaptığına göre komut bul", "info find memorise";

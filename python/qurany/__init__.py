@@ -11,7 +11,7 @@ Bookmarks, notes, plans and settings are the ones of the command line too, see `
 from qurany import _host
 from qurany._host import QuranyError
 
-__version__ = "0.0.5"
+__version__ = "0.0.6"
 __all__ = ["run", "cli", "add_meal", "QuranyError"]
 
 

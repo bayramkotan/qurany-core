@@ -1,4 +1,4 @@
-use qurany::{call, cli, cli_with, data, quran, reply, run, Host};
+use qurany::{call, cli, cli_with, data, quran, reply, run, run_with, Host};
 use serde_json::{json, Value};
 
 fn ok(name: &str, with: Value) -> Value {
@@ -169,7 +169,7 @@ fn own_translation() {
 /// Stand-ins for what is fetched: a few roots found by their letters, and Hafs with one word changed
 /// and al-Fatiha numbered as in the mushafs of Warsh.
 fn packs() {
-    static MADE: std::sync::OnceLock<[Value; 2]> = std::sync::OnceLock::new();
+    static MADE: std::sync::OnceLock<[Value; 4]> = std::sync::OnceLock::new();
     for made in MADE.get_or_init(|| {
         let known = ["رحم", "صبر", "علم", "غفر", "ربب", "صلو", "عمل", "رجم", "هزل"];
         let words: Vec<Vec<Value>> = quran().ayahs.iter().map(|a| a.words.iter().map(|w| {
@@ -182,7 +182,11 @@ fn packs() {
             1..=6 => json!([1, i, a.text.replace("مَٰلِكِ", "مَلِكِ"), if i == 1 { vec![0, 1] } else { vec![i] }]),
             _ => json!([a.surah, a.number, a.text, [i]]),
         }).collect();
-        [roots, json!({ "kind": "reading", "id": "reading.warsh", "ayahs": ayahs })]
+        let tags = ["N|M|GEN", "V|IMPF|VF:1|3MP|MOOD:IND", "V|IMPV|VF:1|2MP", "P|P|PREF", "V|PERF|VF:1|3MS|PASS"];
+        let words: Vec<Vec<Value>> = quran().ayahs.iter().map(|a| (0..a.words.len()).map(|i| json!([[0, 3, 1], [1, ([0, 1, 2, 4][i % 4]), 0]])).collect()).collect();
+        let grammar = json!({ "kind": "grammar", "id": "grammar", "forms": ["و", "علم"], "tags": tags, "lemmas": ["عَلِمَ", "و"], "words": words });
+        let tafsir = json!({ "kind": "tafsir", "id": "tafsir.jalalayn.112", "parts": [[1, 1, "سئل النبي عن ربه فنزل"], [2, 4, "الله الصمد مبتدأ وخبر"]] });
+        [roots, json!({ "kind": "reading", "id": "reading.warsh", "ayahs": ayahs }), grammar, tafsir]
     }) {
         qurany::add_meal(made).unwrap();
     }
@@ -200,7 +204,7 @@ fn reader() -> Host {
     let text: Vec<String> = (0..6236).map(|i| format!("satır {i}")).collect();
     qurany::add_meal(&json!({ "id": "my-own", "lang": "x", "name": "Mine", "text": text })).unwrap();
     packs();
-    h.state.as_mut().unwrap()["packs"] = json!([{ "id": "roots" }, { "id": "reading.warsh" }]);
+    h.state.as_mut().unwrap()["packs"] = json!([{ "id": "roots" }, { "id": "reading.warsh" }, { "id": "grammar" }, { "id": "tafsir.jalalayn.112" }]);
     h.state.as_mut().unwrap()["meals"] = json!([{ "id": "my-own", "lang": "x", "name": "Mine" }]);
     h
 }
@@ -260,6 +264,46 @@ fn roots() {
 }
 
 #[test]
+fn grammar() {
+    let _mine = TURN.lock();
+    packs();
+    let v = ok("grammar.of", json!({ "ref": "112:1" }));
+    assert_eq!((v["rows"].as_array().unwrap().len(), &v["rows"][0]["detail"], &v["rows"][3]["detail"]), (8, &json!("preposition"), &json!("present, form I, third person, masculine, plural, indicative")));
+    // names in three languages, joined freely
+    let n = |k: &str| ok("grammar.words", json!({ "kinds": k, "in": "112" }))["words"].clone();
+    assert!(n("command plural") == n("emir çoğul") && n("emir çoğul") == n("أمر جمع") && n("command plural") == n("IMPV") && n("IMPV") != json!(0));
+    // one name for two things: nominative nouns and indicative verbs
+    assert_eq!(n("merfû"), n("indicative"));
+    assert_eq!(n("command singular"), 0);
+    assert_eq!(run("grammar.words", &json!({ "kinds": "genitiv" })).unwrap_err().message, "\"genitiv\" is not a term of grammar here. genitive? All: qn grammar kinds");
+    assert_eq!(ok("grammar.conjugate", json!({ "verb": "علم", "in": "112" }))["total"], 3);
+}
+
+#[test]
+fn commentaries() {
+    let _mine = TURN.lock();
+    packs();
+    let v = ok("tafsir.show", json!({ "ref": "112:3" }));
+    assert_eq!((refs(&v), &v["ayahs"][0]["meals"][0]["oir"]), (vec!["112:2-4".to_string()], &json!("https://openislamicrepo.com/oir-005603.ar.5")));
+    assert_eq!(ok("tafsir.show", json!({ "ref": "112", "tafsir": "Celaleyn" }))["ayahs"].as_array().unwrap().len(), 2);
+    assert_eq!(ok("tafsir.info", json!({ "id": "beyzavi" }))["surahs"], "1-37");
+    let h = Host { state: Some(json!({ "v": 1, "packs": [{ "id": "tafsir.jalalayn.112" }] })), ..Host::default() };
+    for (query, n) in [("الصمد", 1), ("مبتدا الله", 1), ("مبتدا نبي", 0)] {
+        assert_eq!(run_with("tafsir.search", &json!({ "query": query }), &mut h.clone()).unwrap()["total"], n, "{query}");
+    }
+    // without records nothing is fetched, and the message says how
+    let e = run("tafsir.show", &json!({ "ref": "1", "tafsir": "tabari" })).unwrap_err();
+    assert!(e.code == "meal_not_loaded" && e.meal.as_deref() == Some("tafsir.tabari.1") && e.message.contains("qn tafsir get tabari 1"));
+    // with records it is asked for, and a wrong file is refused
+    let mut h = Host { state: Some(json!({ "v": 1 })), ..Host::default() };
+    assert_eq!(cli_with(&words("tafsir 1 --tafsir tabari"), "en", false, &mut h).code, 0);
+    assert!(h.fetch.as_ref().unwrap().ends_with("text/tafsir-api/ar-tafsir-al-tabari/1.json"));
+    let mut h = Host { fetched: Some("[]".into()), fetch: None, ..h };
+    assert!(cli_with(&words("tafsir 1 --tafsir tabari"), "en", false, &mut h).code == 1 && h.write.is_empty() && !h.changed);
+    assert_eq!(qurany::packs::tafsirs().len(), 34);
+}
+
+#[test]
 fn readings() {
     let _mine = TURN.lock();
     packs();
@@ -298,6 +342,12 @@ fn published_files_fit_the_text() {
     let Some(dir) = std::env::var_os("QURANY_SOURCES").map(std::path::PathBuf::from) else { return };
     let read = |url: &str| std::fs::read_to_string(dir.join(url.rsplit('/').next().unwrap())).unwrap();
     let v = qurany::packs::shape_roots(&read(qurany::packs::ROOTS.url)).unwrap();
+    let g = qurany::packs::shape_grammar(&read(qurany::packs::ROOTS.url)).unwrap();
+    let pieces = |i: usize, w: usize| -> Vec<String> { g["words"][i][w].as_array().unwrap().iter().map(|p| g["tags"][p[1].as_u64().unwrap() as usize].as_str().unwrap().to_string()).collect() };
+    assert_eq!(pieces(4, 1), ["V|IMPF|VF:1|1P|MOOD:IND"]);
+    assert_eq!(g["words"].as_array().unwrap().iter().flat_map(|a| a.as_array().unwrap()).map(|w| w.as_array().unwrap().len()).sum::<usize>(), 130030);
+    // 2:181 has two words where the source has one: each gets its own part
+    assert_eq!((pieces(187, 2).len(), pieces(187, 3).len()), (1, 1));
     let id = |r: &str| v["roots"].as_array().unwrap().iter().position(|x| x == r).unwrap();
     let count = |r: &str| v["words"].as_array().unwrap().iter().flat_map(|a| a.as_array().unwrap()).filter(|w| w[0] == json!(id(r))).count();
     // the numbers corpus.quran.com gives
@@ -455,7 +505,7 @@ fn update_looks_first_and_names_the_way() {
 
 #[test]
 fn every_translation_names_its_record() {
-    assert!(data::meals().iter().filter(|m| data::is_inside(&m.id)).all(|m| m.oir == data::OIR_MEALS));
-    assert_eq!(ok("meal.info", json!({ "id": "tr-ozek" }))["oir_url"], "https://openislamicrepo.com/oir-007593");
-    assert!(ok("export.markdown", json!({ "ref": "112", "meal": "tr-ozek" }))["content"].as_str().unwrap().contains("https://openislamicrepo.com/oir-000137, https://openislamicrepo.com/oir-007593"));
+    assert!(data::meals().iter().filter(|m| data::is_inside(&m.id)).all(|m| m.oir.starts_with(&format!("{}.", data::OIR_MEALS))));
+    assert_eq!(ok("meal.info", json!({ "id": "tr-ozek" }))["oir_url"], "https://openislamicrepo.com/oir-007593.tr.3");
+    assert!(ok("export.markdown", json!({ "ref": "112", "meal": "tr-ozek" }))["content"].as_str().unwrap().contains("https://openislamicrepo.com/oir-000137.ar.4, https://openislamicrepo.com/oir-007593.tr.3"));
 }

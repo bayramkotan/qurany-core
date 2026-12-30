@@ -226,8 +226,8 @@ fn help(words: &[String], look: &Look) -> String {
         (t("qn info find memorise", "qn info find ezber").to_string(), t("find a command by what it does", "ne yaptığına göre komut bul")),
     ];
     let sections = [
-        (t("Reading", "Okuma"), &["read", "ayah", "surah", "meal", "reading", "juz", "hizb", "quarter", "page", "manzil", "ruku", "sajda"][..]),
-        (t("Searching and counting", "Arama ve sayma"), &["search", "word", "root", "letter", "sign", "abjad", "name", "tajweed", "stats", "chart"][..]),
+        (t("Reading", "Okuma"), &["read", "ayah", "surah", "meal", "tafsir", "reading", "juz", "hizb", "quarter", "page", "manzil", "ruku", "sajda"][..]),
+        (t("Searching and counting", "Arama ve sayma"), &["search", "word", "root", "grammar", "letter", "sign", "abjad", "name", "tajweed", "stats", "chart"][..]),
         (t("Learning and keeping", "Öğrenme ve takip"), &["khatm", "hifz", "quiz", "log", "bookmark", "note", "collection"][..]),
         (t("Tools", "Araçlar"), &["text", "ref", "audio", "export", "date"][..]),
         (t("qurany itself", "qurany'nin kendisi"), &["info", "config", "alias", "shell", "serve", "completion"][..]),

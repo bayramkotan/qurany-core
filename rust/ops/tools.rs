@@ -206,6 +206,8 @@ pub fn info_sources(q: &Q) -> Result {
         json!({ "what": q.say("Tajweed marks", "Tecvid işaretleri"), "source": "github.com/cpfair/quran-tajweed", "terms": "CC BY 4.0" }),
         json!({ "what": q.say("Rukus, manzils", "Rükû ve menziller"), "source": "github.com/quran-center/quran-meta", "terms": "MIT" }),
         json!({ "what": q.say("Roots (fetched on request)", "Kökler (istenince indirilir)"), "source": "Quranic Arabic Corpus 0.4, Kais Dukes, corpus.quran.com", "terms": "GNU GPL" }),
+        json!({ "what": q.say("Grammar (fetched on request)", "Dilbilgisi (istenince indirilir)"), "source": "Quranic Arabic Corpus 0.4, Kais Dukes, corpus.quran.com", "terms": "GNU GPL" }),
+        json!({ "what": q.say("34 commentaries (fetched when read)", "34 tefsir (okununca indirilir)"), "source": "openislamicrepo.com, github.com/spa5k/tafsir_api", "terms": q.say("MIT, as stated there; authors died before 1375 AH", "orada yazıldığı üzere MIT; müellifler h. 1375'ten önce vefat etti"), "oir": q.say("see qn tafsir list", "bkz. qn tafsir list") }),
         json!({ "what": q.say("Other readings (fetched on request)", "Diğer kıraatler (istenince indirilir)"), "source": "quranpedia.net", "terms": q.say("free to use, text unchanged", "serbest kullanım, metin değiştirilmeden"), "oir": text }),
         json!({ "what": q.say("Indo-Pak script (fetched on request)", "Hint-Pakistan yazımı (istenince indirilir)"), "source": "github.com/DigitalKhatt", "terms": "MIT", "oir": text }),
         json!({ "what": q.say("Recitation links", "Tilavet bağlantıları"), "source": "everyayah.com", "terms": q.say("linked only", "yalnız bağlantı") }),
@@ -251,6 +253,34 @@ pub fn info_update(q: &Q) -> Result {
         q.say(&format!("{mine} → {latest}: {line}"), &format!("{mine} → {latest}: {line}"))
     };
     Ok(json!({ "version": mine, "latest": latest, "newer": newer, "note": note }))
+}
+/// What was written by hand for this program and comes from no published source.
+pub fn info_review(q: &Q) -> Result {
+    let k = data::quran();
+    let (t, tr) = (|a: &'static str, b: &'static str| if q.tr { b } else { a }, q.tr);
+    let mut rows: Vec<(&str, &str, String, String)> = vec![];
+    rows.extend(super::plan::RULES.iter().map(|r| ("tajweed", t("Tajweed rule", "Tecvid kuralı"), t(r.1, r.2).to_string(), t(r.3, r.4).to_string())));
+    if tr {
+        rows.extend(k.surahs.iter().map(|s| ("surah", "Sure adının anlamı", format!("{}. {} ({})", s.number, s.turkish, s.arabic), s.anlam.to_string())));
+    }
+    rows.extend(super::names::overview(tr).into_iter().map(|(name, text)| ("name", t("Name", "Ad"), name, text)));
+    let schools = super::explore::sajda_schools(q)?;
+    rows.extend(schools["rows"].as_array().into_iter().flatten().map(|r| {
+        let who = [("hanafi", t("Hanafi", "Hanefî")), ("shafii", t("Shafi'i", "Şâfiî")), ("maliki", t("Maliki", "Mâlikî")), ("hanbali", t("Hanbali", "Hanbelî"))];
+        ("sajda", t("Prostration", "Secde ayeti"), format!("{} {}", r["surah"].as_str().unwrap_or(""), r["ref"].as_str().unwrap_or("")), who.iter().filter(|w| r[w.0] == true).map(|w| w.1).collect::<Vec<_>>().join(", "))
+    }));
+    rows.push(("sajda", t("Prostration", "Secde ayeti"), t("Remark", "Not").into(), schools["note"].as_str().unwrap_or("").into()));
+    rows.extend(COMMANDS.iter().filter(|c| c.group == "hifz").map(|c| ("hifz", t("Memorising", "Ezber"), format!("qn hifz {}", c.name), t(c.en, c.tr).to_string())));
+    rows.extend(super::grammar::TERMS.iter().map(|g| ("grammar", t("Grammar term", "Dilbilgisi terimi"), g.3.to_string(), t(g.1, g.2).replace('|', ", "))));
+    rows.extend(crate::packs::tafsirs().iter().map(|x| ("tafsir", t("Commentary", "Tefsir"), x.ar.clone(), if tr { format!("{}, {}, {} {}", x.tr, x.author_tr, "ö.", x.died) } else { format!("{}, {}, d. {}", x.en, x.author_en, x.died) })));
+    if let Some(kind) = q.get("kind") {
+        rows.retain(|r| r.0 == kind);
+        if rows.is_empty() {
+            return q.err("kind", "There are: tajweed, surah, name, sajda, hifz, grammar, tafsir.", "Olanlar: tajweed, surah, name, sajda, hifz, grammar, tafsir.");
+        }
+    }
+    Ok(json!({ "count": rows.len(), "rows": rows.iter().map(|r| json!({ "kind": r.1, "about": r.2, "written": r.3 })).collect::<Vec<_>>(),
+        "note": q.say("To hand it on: qn info review --format html --out review.html", "Hocaya vermek için: qn info review --format html --out hoca.html") }))
 }
 pub fn info_commands(q: &Q) -> Result {
     let rows: Vec<Value> = COMMANDS.iter().filter(|c| q.get("group").is_none_or(|g| cli::group(&g).is_some_and(|g| g.name == c.group))).map(|c| json!({ "command": format!("{} {}", c.group, c.name), "about": if q.tr { c.tr } else { c.en } })).collect();

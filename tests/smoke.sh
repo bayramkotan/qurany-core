@@ -28,6 +28,15 @@ want "112:4" "$(cat "$QURANY_HOME/x.csv")"
 want "warsh" "$("$qn" reading get warsh)"
 want "1:3" "$("$qn" reading show 1:4 --reading warsh)"
 
+# several downloads in one question, each kept as it comes
+want "ibn-kathir" "$("$qn" tafsir lengths 112 --tafsir jalalayn,ibn-kathir)"
+want "2" "$("$qn" tafsir own --format count)"
+want "oir-005603.ar.5" "$("$qn" tafsir cite 112:2)"
+"$qn" grammar get >/dev/null
+want "form X" "$("$qn" grammar of 1:5)"
+want "339" "$("$qn" root رحم)"
+want "version" "$("$qn" update --check)"
+
 # the clipboard, where there is one; a server may have none
 paste=
 case "$(uname -s)" in

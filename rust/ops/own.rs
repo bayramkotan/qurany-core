@@ -664,7 +664,7 @@ pub fn hifz_forecast(q: &Q) -> Result {
 // ---- settings
 
 /// Name, what it is for, in English and Turkish.
-const SETTINGS: [(&str, &str, &str); 7] = [("meal", "translations shown, as tr-ozek,en", "gösterilen mealler, tr-ozek,en gibi"), ("lang", "language of the interface: tr, en", "arayüz dili: tr, en"), ("reciter", "reciter for audio", "tilavet için okuyucu"), ("limit", "how many results", "kaç sonuç gösterilsin"),
+const SETTINGS: [(&str, &str, &str); 8] = [("meal", "translations shown, as tr-ozek,en", "gösterilen mealler, tr-ozek,en gibi"), ("tafsir", "commentaries shown, as jalalayn,tabari", "gösterilen tefsirler, jalalayn,tabari gibi"), ("lang", "language of the interface: tr, en", "arayüz dili: tr, en"), ("reciter", "reciter for audio", "tilavet için okuyucu"), ("limit", "how many results", "kaç sonuç gösterilsin"),
     ("color", "always, never, auto", "always, never, auto"), ("format", "text, json, md, csv …", "text, json, md, csv …"), ("player", "program that plays audio, as mpv", "sesi çalan program, mpv gibi")];
 
 pub fn config_list(q: &Q) -> Result {
@@ -696,6 +696,7 @@ pub fn config_set(q: &Q) -> Result {
                 }
             }
         }
+        "tafsir" => v.split(',').try_for_each(|t| super::tafsir::known(q, t.trim()).map(|_| ()))?,
         "lang" if !matches!(v.as_str(), "tr" | "en") => return wrong("Write tr or en.", "tr ya da en yaz."),
         "color" if !matches!(v.as_str(), "always" | "never" | "auto") => return wrong("Write always, never or auto.", "always, never ya da auto yaz."),
         "limit" if v.parse::<usize>().is_err() => return wrong("Write a number.", "Bir sayı yaz."),

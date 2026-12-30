@@ -38,6 +38,16 @@ void main(List<String> args) async {
     await kept.fetch('reading.get', {'id': 'warsh'});
     expect(((kept.run('reading.show', {'ref': '1:4', 'reading': 'warsh'})['ayahs'] as List).first as Map)['ref'], '1:3');
     expect(File('$folder/meals/reading.warsh.json').existsSync(), true);
+    try {
+      kept.run('tafsir.show', {'ref': '112'});
+      throw StateError('downloaded nothing and said nothing');
+    } on QuranyException catch (e) {
+      expect(e.code, 'fetch');
+    }
+    // two files in one question
+    final both = await kept.fetch('tafsir.lengths', {'ref': '112', 'tafsir': 'jalalayn,ibn-kathir'});
+    expect((both['rows'] as List).length, 5);
+    expect(((kept.run('tafsir.own')['rows'] as List).length), 2);
   }
   Directory(folder).deleteSync(recursive: true);
 

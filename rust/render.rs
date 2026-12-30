@@ -38,7 +38,8 @@ const LABELS: &[(&str, &str)] = &[
     ("within_ayahs", "ayet içinde"), ("words_a_minute", "dakikada kelime"), ("words_first", "ilkinde kelime"), ("words_second", "ikincisinde kelime"), ("write", "yaz"),
     ("written", "yazılışı"), ("root", "kök"), ("roots", "kökler"), ("lemma", "sözlük biçimi"), ("nouns", "isim"), ("verbs", "fiil"), ("different_forms", "farklı kelime biçimi"), ("past", "geçmiş zaman"),
     ("present", "şimdiki zaman"), ("in_first", "ilkinde"), ("in_second", "ikincisinde"), ("reading", "kıraat"), ("readings", "kıraatler"), ("hafs", "Hafs"), ("text_there", "o kıraatte"),
-    ("ayahs_of_hafs", "Hafs'ta ayet"), ("joined", "birleşen ayet"), ("divided", "bölünen ayet"), ("port", "port"), ("address", "adres"), ("file", "dosya"),
+    ("ayahs_of_hafs", "Hafs'ta ayet"), ("joined", "birleşen ayet"), ("divided", "bölünen ayet"), ("port", "port"), ("piece", "parça"), ("pieces", "parçalar"), ("author", "müellif"), ("died", "vefat (hicrî)"), ("died_ce", "vefat (milâdî)"), ("which", "hangileri"), ("oir", "OIR"), ("oir_url", "OIR bağlantısı"),
+    ("tafsirs", "tefsirler"), ("address", "adres"), ("file", "dosya"),
 ];
 
 impl Look {

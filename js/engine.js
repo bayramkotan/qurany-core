@@ -49,12 +49,15 @@ export function connect(exports, fetchMeal, host) {
       const answer = send({ ...more, ...body });
       const { error } = answer;
       if (error?.code === "meal_not_loaded" && loadMeal(error.meal)) continue;
-      if (error && host && !records && ["state", "meal"].includes(error.code)) {
+      if (error && host && !records && ["state", "meal", "meal_not_loaded"].includes(error.code)) {
         records = true; // the reader's records are only read for the commands that need them
         continue;
       }
       if (error) throw new QuranyError(error);
       if (!answer.fetch || !host) return answer;
+      // several files may follow each other; what has arrived is kept first
+      const { write, save } = answer;
+      host.act({ write, save });
       say?.(answer.ok);
       body = { ...body, fetched: host.download(answer.fetch) };
     }

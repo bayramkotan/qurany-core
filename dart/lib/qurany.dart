@@ -130,30 +130,35 @@ class Qurany {
     }
   }
 
-  /// Runs a command that downloads: `await q.fetch('reading.get', {'id': 'warsh'})`, `meal.get`,
-  /// `root.get`. The engine compares the checksum before anything is kept.
+  /// Runs a command that may download: `await q.fetch('tafsir.show', {'ref': '112'})`, `reading.get`,
+  /// `meal.get`, `root.get`, `grammar.get`. The engine compares the checksum before anything is kept.
   Future<Map<String, Object?>> fetch(String command, [Map<String, Object?> options = const {}]) async {
     final request = {'run': command, 'with': options};
     var answer = _ask(request);
-    final url = answer['fetch'] as String?;
-    if (url != null) {
-      final client = HttpClient();
-      try {
+    final client = HttpClient();
+    try {
+      // several files may follow each other
+      while (answer['fetch'] != null) {
+        final url = answer['fetch'] as String;
         final response = await (await client.getUrl(Uri.parse(url))).close();
         if (response.statusCode != 200) throw QuranyException('network', '$url: HTTP ${response.statusCode}');
         answer = _ask({...request, 'fetched': await response.transform(utf8.decoder).join()});
-      } on IOException catch (e) {
-        throw QuranyException('network', '$e');
-      } finally {
-        client.close();
       }
+    } on IOException catch (e) {
+      throw QuranyException('network', '$e');
+    } finally {
+      client.close();
     }
     return answer['ok'] as Map<String, Object?>;
   }
 
   /// Runs a command: `run('search.text', {'query': 'mercy', 'limit': 5})`.
-  Map<String, Object?> run(String command, [Map<String, Object?> options = const {}]) =>
-      _ask({'run': command, 'with': options})['ok'] as Map<String, Object?>;
+  /// What has to be downloaded first ends in a [QuranyException] with the code `fetch`: use [fetch].
+  Map<String, Object?> run(String command, [Map<String, Object?> options = const {}]) {
+    final answer = _ask({'run': command, 'with': options});
+    if (answer['fetch'] != null) throw QuranyException('fetch', '$command has to download something: use fetch()');
+    return answer['ok'] as Map<String, Object?>;
+  }
 
   /// The command line as a function.
   ({int code, String text}) cli(List<String> words, {String lang = 'en', bool color = false}) {

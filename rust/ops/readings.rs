@@ -71,8 +71,8 @@ fn covering<'a>(r: &'a [Verse], ids: &'a BTreeSet<usize>) -> impl Iterator<Item 
 
 pub fn list(q: &Q) -> Result {
     let kept = |p: &Published| has(q, &shelf_name(p.id)).unwrap_or_else(|_| packs::open_reading(p.id).is_some());
-    let mut rows = vec![json!({ "id": "hafs", "added": true, "kb": Value::Null, "version": "", "source": "Tanzil", "name": q.say("Asim, as Hafs passed it on; the text here", "Âsım kıraati, Hafs rivayeti; buradaki metin") })];
-    rows.extend(READINGS.iter().map(|p| json!({ "id": p.id, "added": kept(p), "kb": p.kb, "version": p.version, "source": p.source, "name": title(q, p) })));
+    let mut rows = vec![json!({ "id": "hafs", "added": true, "kb": Value::Null, "version": "", "source": "Tanzil", "oir": crate::data::oir_link(crate::data::OIR_TEXT), "name": q.say("Asim, as Hafs passed it on; the text here", "Âsım kıraati, Hafs rivayeti; buradaki metin") })];
+    rows.extend(READINGS.iter().map(|p| json!({ "id": p.id, "added": kept(p), "kb": p.kb, "version": p.version, "source": p.source, "oir": crate::data::oir_link(p.oir), "name": title(q, p) })));
     Ok(json!({ "count": rows.len(), "readings": rows, "note": q.say("Fetch one: qn reading get <id>", "İndirmek için: qn reading get <no>") }))
 }
 pub fn get(q: &Q) -> Result {
@@ -91,7 +91,7 @@ pub fn info(q: &Q) -> Result {
     let (p, r) = open(q, known(q, &q.need("id")?)?)?;
     let joined = r.iter().filter(|v| v.hafs.len() > 1).count();
     let split: usize = packs::together(&r).iter().filter(|(v, h)| v.len() > h.len()).count();
-    Ok(json!({ "id": p.id, "name": title(q, p), "source": p.source, "version": p.version, "ayahs": r.len(), "ayahs_of_hafs": crate::data::AYAHS, "joined": joined, "divided": split }))
+    Ok(json!({ "id": p.id, "name": title(q, p), "source": p.source, "version": p.version, "oir": p.oir, "oir_url": crate::data::oir_link(p.oir), "ayahs": r.len(), "ayahs_of_hafs": crate::data::AYAHS, "joined": joined, "divided": split }))
 }
 
 pub fn show(q: &Q) -> Result {

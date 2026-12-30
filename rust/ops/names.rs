@@ -81,6 +81,17 @@ fn places(n: &Name) -> Vec<(usize, usize)> {
     out
 }
 
+/// All names with the number of places and the first ones, for `info review`.
+pub(super) fn overview(tr: bool) -> Vec<(String, String)> {
+    NAMES.iter().map(|n| {
+        let p = places(n);
+        let mut first: Vec<String> = p.iter().map(|x| quran().reference(x.0)).collect();
+        first.dedup();
+        let more = if first.len() > 12 { " …" } else { "" };
+        (format!("{} ({})", if tr { n.tr } else { n.en }, n.forms.split('|').next().unwrap()), format!("{} {}: {}{more}", p.len(), if tr { "yerde" } else { "places" }, first.iter().take(12).cloned().collect::<Vec<_>>().join(", ")))
+    }).collect()
+}
+
 fn title(q: &Q, n: &Name) -> &'static str {
     if q.tr { n.tr } else { n.en }
 }

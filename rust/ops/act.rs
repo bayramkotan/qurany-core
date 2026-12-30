@@ -310,21 +310,28 @@ pub fn catalog() -> Vec<Value> {
 }
 /// A published file. `None` the first time: the host fetches it and asks the same again.
 pub(super) fn bring(q: &Q, url: &str, sha256: &str) -> Result<Option<String>> {
+    bring_checked(q, url, |got| {
+        if crate::sha256::hex(got.as_bytes()) != sha256 {
+            return q.err("changed", "The file did not arrive as expected; nothing was kept.", "Dosya beklendiği gibi gelmedi, hiçbir şey kaydedilmedi.");
+        }
+        Ok(got.to_string())
+    })
+}
+/// The same, where the check also gives the file its new shape.
+pub(super) fn bring_checked<T>(q: &Q, url: &str, check: impl Fn(&str) -> Result<T>) -> Result<Option<T>> {
     q.state()?;
-    let mut h = q.host.borrow_mut();
-    let Some(got) = h.fetched.take() else {
-        h.fetch = Some(url.to_string());
-        return Ok(None);
-    };
-    if crate::sha256::hex(got.as_bytes()) != sha256 {
-        return q.err("changed", "The file did not arrive as expected; nothing was kept.", "Dosya beklendiği gibi gelmedi, hiçbir şey kaydedilmedi.");
+    let got = q.host.borrow_mut().fetched.take();
+    match got {
+        Some(got) => check(&got).map(Some),
+        None => {
+            q.host.borrow_mut().fetch = Some(url.to_string());
+            Ok(None)
+        }
     }
-    Ok(Some(got))
 }
 /// Is this pack among those the reader fetched, or handed over by the program around the engine?
 pub(super) fn has(q: &Q, name: &str) -> Result<bool> {
-    let open = if name == packs::ROOTS.id { packs::roots().is_some() } else { name.strip_prefix("reading.").is_some_and(|id| packs::open_reading(id).is_some()) };
-    Ok(open || q.state()?["packs"].as_array().into_iter().flatten().any(|p| p["id"] == json!(name)))
+    Ok(packs::is_open(name) || q.state()?["packs"].as_array().into_iter().flatten().any(|p| p["id"] == json!(name)))
 }
 /// Keeps a pack beside the translations, and notes in the records that it is there.
 pub(super) fn keep(q: &Q, whole: &Value, info: Value) -> Result<()> {

@@ -69,6 +69,8 @@ impl Desk {
                 }
             }
             if let Some(url) = &h.fetch {
+                // several files may follow each other; what has arrived is kept first
+                self.act(&h);
                 let _ = writeln!(std::io::stderr(), "{}", o.text);
                 match Command::new("curl").args(["-fsSL", "--retry", "2", url]).output() {
                     Ok(r) if r.status.success() => fetched = Some(String::from_utf8_lossy(&r.stdout).into_owned()),

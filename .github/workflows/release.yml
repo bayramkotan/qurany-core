@@ -92,11 +92,15 @@ jobs:
           QURANY_SOURCES: ${{ github.workspace }}/sources
         run: cargo test --locked
       - name: WebAssembly and Node
-        run: npm run build && npm test
+        run: |
+          npm run build && npm test
+          chmod +x js/cli.js
+          bash tests/smoke.sh js/cli.js "${VERSION#v}"
       - name: Python package
         run: |
           pip install ".[dev]"
           python -m pytest -q
+          bash tests/smoke.sh "$(which qn)" "${VERSION#v}"
       - uses: dart-lang/setup-dart@v1
       - name: The program, C and Dart
         run: |

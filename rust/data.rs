@@ -196,7 +196,7 @@ pub struct MealInfo {
     pub oir: String,
 }
 /// Records of the Open Islamic Repo: the text of the Qur'an with its readings, and the translations.
-pub const OIR_TEXT: &str = "oir-000137";
+pub const OIR_TEXT: &str = "oir-000137.ar.4";
 pub const OIR_MEALS: &str = "oir-007593";
 /// The page of a record, or nothing for an empty id.
 pub fn oir_link(id: &str) -> String {

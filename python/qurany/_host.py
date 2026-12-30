@@ -114,11 +114,13 @@ def ask(request, records=False, say=None):
         if error:
             if error["code"] == "meal_not_loaded" and _load(error["meal"]):
                 continue
-            if error["code"] in ("state", "meal") and not records:
+            if error["code"] in ("state", "meal", "meal_not_loaded") and not records:
                 records = True
                 continue
             raise QuranyError(error)
         if "fetch" in answer:
+            # several files may follow each other; what has arrived is kept first
+            act({k: answer[k] for k in ("write", "save") if k in answer})
             if say:
                 say(answer["ok"])
             request["fetched"] = _download(answer["fetch"])

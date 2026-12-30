@@ -26,6 +26,7 @@ pub mod refs;
 mod render;
 mod serve;
 mod session;
+mod sha1;
 mod sha256;
 pub mod text;
 
